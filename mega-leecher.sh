@@ -2,6 +2,7 @@
 # Mega Leecher — management CLI (installed as /usr/local/bin/mega-leecher)
 
 INSTALL_DIR="/opt/mega-leecher"
+PYTHON="$INSTALL_DIR/venv/bin/python"
 SERVICE_NAME="mega-leecher"
 POT_SERVICE="bgutil-pot-provider"
 REPO_URL="https://github.com/rezarg-dev/Mega-leecher.git"
@@ -54,12 +55,25 @@ get_gdrive_status() {
     fi
 }
 
+# Version of an installed Python package, read from its metadata (no import, so it is instant).
+pkg_version() {
+    local info
+    info=$(compgen -G "$INSTALL_DIR/venv/lib/python3*/site-packages/${1}-*.dist-info" | head -n 1)
+    [[ -n "$info" ]] && basename "$info" .dist-info | cut -d- -f2
+}
+
+deno_bin() {
+    command -v deno 2>/dev/null || { [[ -x "$HOME/.deno/bin/deno" ]] && echo "$HOME/.deno/bin/deno"; }
+}
+
 print_status_bar() {
-    local version="unknown"
+    local version="unknown" ytdlp
     [[ -f "$INSTALL_DIR/.version" ]] && version=$(cat "$INSTALL_DIR/.version")
+    ytdlp=$(pkg_version yt_dlp)
     echo -e "  ${DIM}Bot status:${RESET}     $(get_status)"
     echo -e "  ${DIM}Google Drive:${RESET}   $(get_gdrive_status)"
     echo -e "  ${DIM}Version:${RESET}        ${DIM}  $version${RESET}"
+    echo -e "  ${DIM}yt-dlp:${RESET}         ${DIM}  ${ytdlp:-not installed}${RESET}"
     echo -e "  ${DIM}Install path:${RESET}   ${DIM}  $INSTALL_DIR${RESET}"
     echo ""
     echo -e "  ${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
@@ -81,8 +95,9 @@ print_menu() {
     echo -e "  ${BOLD}Maintenance:${RESET}"
     echo -e "  ${CYAN}  8)${RESET}  Clean temp files"
     echo -e "  ${CYAN}  9)${RESET}  Update from GitHub"
-    echo -e "  ${CYAN} 10)${RESET}  Reinstall"
-    echo -e "  ${RED}  11)${RESET}  Uninstall completely"
+    echo -e "  ${CYAN} 10)${RESET}  Update yt-dlp and Deno"
+    echo -e "  ${CYAN} 11)${RESET}  Reinstall"
+    echo -e "  ${RED} 12)${RESET}  Uninstall completely"
     echo ""
     echo -e "  ${CYAN}  0)${RESET}  Exit"
     echo ""
@@ -193,6 +208,66 @@ do_update() {
     run_setup_from_github --update
 }
 
+# YouTube changes something every few weeks and yt-dlp follows within days,
+# so this is the fix for most "format is not available" errors.
+do_update_components() {
+    local old_ytdlp old_ejs new_ytdlp new_ejs deno old_deno new_deno changed=0
+    if [[ ! -x "$PYTHON" ]]; then
+        fail "No Python environment found in $INSTALL_DIR/venv. Run option 11 (Reinstall)."
+        return
+    fi
+    old_ytdlp=$(pkg_version yt_dlp)
+    old_ejs=$(pkg_version yt_dlp_ejs)
+
+    step "Updating yt-dlp and its YouTube challenge solver..."
+    if ! "$PYTHON" -m pip install --quiet --disable-pip-version-check --upgrade "yt-dlp[default]"; then
+        fail "pip could not update yt-dlp. Nothing was changed."
+        return
+    fi
+    if ! "$PYTHON" -c "import yt_dlp, yt_dlp_ejs" 2>/dev/null; then
+        fail "The new yt-dlp does not load — going back to ${old_ytdlp:-the previous version}."
+        if [[ -n "$old_ytdlp" ]]; then
+            "$PYTHON" -m pip install --quiet --disable-pip-version-check \
+                "yt-dlp[default]==$old_ytdlp" ${old_ejs:+"yt-dlp-ejs==$old_ejs"}
+        fi
+        return
+    fi
+    new_ytdlp=$(pkg_version yt_dlp)
+    new_ejs=$(pkg_version yt_dlp_ejs)
+    if [[ "$new_ytdlp" != "$old_ytdlp" ]]; then
+        ok "yt-dlp: ${old_ytdlp:-none} -> $new_ytdlp"; changed=1
+    else
+        ok "yt-dlp is already the latest ($new_ytdlp)"
+    fi
+    if [[ "$new_ejs" != "$old_ejs" ]]; then
+        ok "yt-dlp-ejs: ${old_ejs:-none} -> $new_ejs"; changed=1
+    fi
+
+    deno=$(deno_bin)
+    if [[ -n "$deno" ]]; then
+        step "Updating Deno..."
+        old_deno=$("$deno" --version 2>/dev/null | head -n 1 | awk '{print $2}')
+        if "$deno" upgrade > /dev/null 2>&1; then
+            new_deno=$("$deno" --version 2>/dev/null | head -n 1 | awk '{print $2}')
+            if [[ "$new_deno" != "$old_deno" ]]; then
+                ok "Deno: $old_deno -> $new_deno"; changed=1
+            else
+                ok "Deno is already the latest ($new_deno)"
+            fi
+        else
+            note "Deno could not be updated; the current version ($old_deno) is kept."
+        fi
+    else
+        note "Deno is not installed — YouTube downloads need it. Run option 11 (Reinstall)."
+    fi
+
+    if [[ $changed -eq 1 ]]; then
+        step "Restarting the bot to load the new versions..."
+        systemctl restart "$SERVICE_NAME"
+        report_running "Bot restarted"
+    fi
+}
+
 do_reinstall() {
     local reply
     note "This reinstalls the bot and its dependencies. Settings and user data are preserved."
@@ -250,8 +325,9 @@ while true; do
         7)  do_disable_gdrive ;;
         8)  do_clean_temp ;;
         9)  do_update ;;
-        10) do_reinstall ;;
-        11) do_uninstall ;;
+        10) do_update_components ;;
+        11) do_reinstall ;;
+        12) do_uninstall ;;
         0)  echo -e "${DIM}  Exiting...${RESET}\n"; exit 0 ;;
         *)  fail "Invalid option" ;;
     esac

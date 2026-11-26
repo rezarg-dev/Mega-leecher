@@ -158,8 +158,11 @@ This opens an interactive management panel with a colored menu:
 | 7 | Disable Google Drive |
 | 8 | Clean temp files |
 | 9 | Update from GitHub (rolls back by itself if the new version does not start) |
-| 10 | Reinstall (settings and user data are kept) |
-| 11 | Uninstall completely (a backup of your settings and data is saved to `/root` first) |
+| 10 | Update yt-dlp and Deno — the usual fix when YouTube downloads suddenly stop working |
+| 11 | Reinstall (settings and user data are kept) |
+| 12 | Uninstall completely (a backup of your settings and data is saved to `/root` first) |
+
+The status bar at the top of the menu also shows the installed yt-dlp version.
 
 ---
 
