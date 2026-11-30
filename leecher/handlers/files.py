@@ -12,6 +12,7 @@ from ..db import t
 from ..errors import UserError
 from ..ui import ack, action_keyboard, batch_keyboard, edit, show
 from ..utils import clip, inline, plain, safe_filename
+from . import admin
 from .common import subscribers_only
 
 log = logging.getLogger(__name__)
@@ -40,6 +41,10 @@ async def on_media(client, message):
     uid = message.from_user.id
     media, name = _media(message)
     if media is None:
+        return
+    prompt = state.prompts.get(uid)
+    if db.is_admin(uid) and ((prompt is not None and prompt.kind == "cookies") or name.lower() == "cookies.txt"):
+        await admin.on_cookie_file(client, message, media)
         return
     size = getattr(media, "file_size", 0) or 0
     if size > config.MAX_FILE_SIZE and not db.is_admin(uid):

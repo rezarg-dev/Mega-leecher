@@ -6,6 +6,7 @@ from pyrogram import filters
 
 from .. import db, state
 from ..client import app
+from ..db import t
 from ..ui import menu_button
 from . import actions, admin, drive_menu, files, github_menu
 
@@ -33,6 +34,13 @@ async def on_text(client, message):
             return
         if prompt.kind == "gd_code":
             await drive_menu.on_code(client, message)
+            return
+        if prompt.kind == "cookies":
+            # Waiting for a file; a link is still handled as a link.
+            if link is None:
+                await message.reply(t(uid, "cookies_send_file"))
+                return
+            await files.on_link(client, message, link)
             return
         # A link sent while we wait for a number or a password is a new file,
         # unless the user explicitly replied to the question with it.

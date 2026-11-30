@@ -25,7 +25,7 @@ FREE_KEYS = (
     "btn_direct_link", "btn_torrent", "btn_tg_files", "btn_youtube",
     "btn_purchase", "btn_github", "btn_drive", "btn_language",
 )
-ADMIN_KEYS = ("btn_add_user", "btn_del_user", "btn_add_yt_user", "btn_user_list", "btn_clean_bot")
+ADMIN_KEYS = ("btn_add_user", "btn_del_user", "btn_add_yt_user", "btn_user_list", "btn_clean_bot", "btn_cookies")
 
 
 def labels(*keys):
@@ -100,7 +100,7 @@ def reply_menu(uid):
         rows += [
             [KeyboardButton(t(uid, "btn_add_user")), KeyboardButton(t(uid, "btn_del_user"))],
             [KeyboardButton(t(uid, "btn_add_yt_user")), KeyboardButton(t(uid, "btn_user_list"))],
-            [KeyboardButton(t(uid, "btn_clean_bot"))],
+            [KeyboardButton(t(uid, "btn_clean_bot")), KeyboardButton(t(uid, "btn_cookies"))],
         ]
     else:
         rows.append([KeyboardButton(t(uid, "btn_purchase"))])

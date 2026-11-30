@@ -495,6 +495,47 @@ STRINGS = {
         "gh_token_invalid":  "توکن نامعتبر است (کد: {code})",
         "gh_push_failed":    "git push ناموفق پارت {i} (کد {code}): {err}",
         "gd_code_rejected":  "کد نامعتبر است ({code}): {detail}",
+
+        # YouTube cookies (admin)
+        "btn_cookies":       "🍪 کوکی یوتوب",
+        "btn_cookies_upload": "📤 ارسال کوکی جدید",
+        "btn_cookies_delete": "🗑 حذف کوکی",
+        "cookies_none":      "❌ فایل کوکی تنظیم نشده",
+        "cookies_active":
+            "✅ فعال\n"
+            "📅 آخرین به‌روزرسانی: {date}\n"
+            "🔢 کوکی‌های یوتوب: {count}\n"
+            "👤 ورود به حساب: {login}",
+        "cookies_login_yes": "✅ بله",
+        "cookies_login_no":  "⚠️ نه — این کوکی جلوی خطاهای یوتوب را نمی‌گیرد",
+        "cookies_menu":
+            "🍪 **کوکی یوتوب**\n\n"
+            "وضعیت: {status}\n\n"
+            "━━━━━━━━━━━━━━━━━━━\n"
+            "**ساخت فایل کوکی:**\n"
+            "① در فایرفاکس افزونه **Get cookies.txt LOCALLY** را نصب کنید\n"
+            "② یک پنجره **Private** باز کنید و وارد حساب گوگل شوید\n"
+            "③ در همان پنجره آدرس `youtube.com/robots.txt` را باز کنید\n"
+            "④ با افزونه کوکی‌ها را با فرمت **Netscape** خروجی بگیرید\n"
+            "⑤ پنجره Private را **ببندید** و دیگر با آن وارد یوتوب نشوید\n"
+            "⑥ فایل را با دکمه زیر برای ربات بفرستید\n\n"
+            "💡 اگر بعد از ساخت کوکی با همان پنجره در یوتوب بگردید، یوتوب کوکی را عوض می‌کند و فایل زود منقضی می‌شود.",
+        "cookies_send_file": "📤 فایل **cookies.txt** را همین‌جا بفرستید.",
+        "cookies_saved":
+            "✅ **کوکی ذخیره شد.**\n\n"
+            "🔢 کوکی‌های یوتوب: {count}\n"
+            "👤 ورود به حساب: {login}\n\n"
+            "از دانلود بعدی استفاده می‌شود؛ ری‌استارت لازم نیست.",
+        "cookies_invalid":
+            "❌ این فایل کوکی معتبر نیست.\n"
+            "فایل باید با فرمت **Netscape** باشد و کوکی‌های youtube.com را داشته باشد.",
+        "cookies_too_large": "❌ حجم فایل کوکی بیشتر از ۱ مگابایت است.",
+        "cookies_deleted":   "✅ فایل کوکی حذف شد.",
+        "cookies_alert":
+            "⚠️ **هشدار کوکی یوتوب**\n\n"
+            "یوتوب کوکی فعلی را نپذیرفت؛ یا منقضی شده یا هنوز کوکی تنظیم نشده.\n"
+            "ممکن است دانلودهای یوتوب شکست بخورند.\n\n"
+            "از منوی **🍪 کوکی یوتوب** یک فایل جدید بفرستید.",
     },
 
     # ── English ──────────────────────────────────────────────────
@@ -987,6 +1028,47 @@ STRINGS = {
         "gh_token_invalid":  "Invalid token (code: {code})",
         "gh_push_failed":    "git push failed for part {i} (code {code}): {err}",
         "gd_code_rejected":  "Invalid code ({code}): {detail}",
+
+        # YouTube cookies (admin)
+        "btn_cookies":       "🍪 YouTube Cookies",
+        "btn_cookies_upload": "📤 Upload New Cookies",
+        "btn_cookies_delete": "🗑 Delete Cookies",
+        "cookies_none":      "❌ No cookie file set",
+        "cookies_active":
+            "✅ Active\n"
+            "📅 Last updated: {date}\n"
+            "🔢 YouTube cookies: {count}\n"
+            "👤 Signed in: {login}",
+        "cookies_login_yes": "✅ Yes",
+        "cookies_login_no":  "⚠️ No — these cookies will not prevent YouTube errors",
+        "cookies_menu":
+            "🍪 **YouTube Cookies**\n\n"
+            "Status: {status}\n\n"
+            "━━━━━━━━━━━━━━━━━━━\n"
+            "**How to create the cookie file:**\n"
+            "① Install the **Get cookies.txt LOCALLY** extension in Firefox\n"
+            "② Open a **Private** window and sign in to your Google account\n"
+            "③ In that window, open `youtube.com/robots.txt`\n"
+            "④ Export the cookies with the extension in **Netscape** format\n"
+            "⑤ **Close** the private window and never use it for YouTube again\n"
+            "⑥ Send the file to the bot with the button below\n\n"
+            "💡 If you keep browsing YouTube in that window after exporting, YouTube rotates the cookies and the file expires quickly.",
+        "cookies_send_file": "📤 Send the **cookies.txt** file here.",
+        "cookies_saved":
+            "✅ **Cookies saved.**\n\n"
+            "🔢 YouTube cookies: {count}\n"
+            "👤 Signed in: {login}\n\n"
+            "They are used from the next download on; no restart needed.",
+        "cookies_invalid":
+            "❌ This is not a valid cookie file.\n"
+            "It must be in **Netscape** format and contain youtube.com cookies.",
+        "cookies_too_large": "❌ The cookie file is larger than 1 MB.",
+        "cookies_deleted":   "✅ Cookie file deleted.",
+        "cookies_alert":
+            "⚠️ **YouTube cookie warning**\n\n"
+            "YouTube rejected the current cookies: they have expired, or none are set yet.\n"
+            "YouTube downloads may fail.\n\n"
+            "Send a new file from the **🍪 YouTube Cookies** menu.",
     },
 }
 

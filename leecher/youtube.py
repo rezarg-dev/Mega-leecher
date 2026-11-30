@@ -9,7 +9,7 @@ import sys
 import tempfile
 import urllib.parse
 
-from . import config
+from . import config, cookies
 from .errors import UserError
 from .utils import clip, last_line, plain, run, safe_filename
 
@@ -110,6 +110,12 @@ def format_size(size, unknown):
 
 # ── yt-dlp ───────────────────────────────────────────────────
 
+def _error_line(stderr):
+    """The line that explains a failure; warnings are printed too, so it is not always the last one."""
+    errors = [line.strip() for line in stderr.splitlines() if line.startswith("ERROR:")]
+    return errors[-1] if errors else last_line(stderr)
+
+
 def _parse(line, fallback):
     try:
         return json.loads(line)
@@ -126,7 +132,8 @@ async def fetch_info(url):
         "--print", "%(title)j",
         "--print", "%(duration)j",
         "--print", "%(formats.:.{width,height,filesize,filesize_approx,tbr,vcodec,acodec})j",
-        "--no-playlist", *_js_runtime(), "-q", "--no-warnings",
+        # Warnings stay on: they are how yt-dlp says the cookies have expired.
+        "--no-playlist", *_js_runtime(), "-q",
         *_cookies(workdir), url,
     ]
     try:
@@ -136,8 +143,9 @@ async def fetch_info(url):
         raise UserError("error_generic", e="timeout")
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+    await cookies.check(err)
     if code != 0:
-        raise UserError("error_generic", e=plain(clip(last_line(err) or f"yt-dlp exited with {code}")))
+        raise UserError("error_generic", e=plain(clip(_error_line(err) or f"yt-dlp exited with {code}")))
 
     lines = out.strip().split("\n")
     title = _parse(lines[0], lines[0]) if lines and lines[0] else None
@@ -174,7 +182,7 @@ def _format_args(item):
 async def download(job, item, directory, stem):
     """Download one video or audio track into `directory`; return the file path."""
     template = os.path.join(directory, stem.replace("%", "%%") + ".%(ext)s")
-    cmd = [*YT_DLP, *_format_args(item), "--no-progress", "--no-warnings",
+    cmd = [*YT_DLP, *_format_args(item), "--no-progress",
            "-o", template, *_cookies(directory), item.source]
     try:
         code, _, err = await run(cmd, cancel=job.cancel)
@@ -183,9 +191,11 @@ async def download(job, item, directory, stem):
             os.unlink(os.path.join(directory, ".cookies.txt"))
         except OSError:
             pass
+    if item.kind == "youtube":
+        await cookies.check(err)
     failure = "ig_download_failed" if item.kind == "instagram" else "yt_download_failed"
     if code != 0:
-        log.warning("yt-dlp failed for %s: %s", item.source, last_line(err))
+        log.warning("yt-dlp failed for %s: %s", item.source, _error_line(err))
         raise UserError(failure)
 
     wanted = ".mp3" if item.quality == "mp3" else ".mp4"

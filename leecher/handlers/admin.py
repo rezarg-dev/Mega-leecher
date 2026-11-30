@@ -1,4 +1,4 @@
-"""The admin panel: subscriptions, the user list and temp cleanup."""
+"""The admin panel: subscriptions, the user list, temp cleanup and the YouTube cookies."""
 
 import os
 import time
@@ -6,9 +6,10 @@ import time
 from pyrogram import filters
 from pyrogram.types import InlineKeyboardButton as Button, InlineKeyboardMarkup, ReplyKeyboardMarkup
 
-from .. import config, db, state
+from .. import config, cookies, db, state
 from ..client import app
 from ..db import t
+from ..errors import UserError
 from ..lang import variants
 from ..ui import ack, button, edit, reply_menu
 from ..utils import inline, remove
@@ -156,3 +157,71 @@ async def clean(client, message):
         if path not in busy and not recent:
             remove(path)
     await message.reply(t(uid, "admin_clean_done"), reply_markup=reply_menu(uid))
+
+
+# ── YouTube cookies ──────────────────────────────────────────
+
+def _login_text(uid, info):
+    return t(uid, "cookies_login_yes" if info.logged_in else "cookies_login_no")
+
+
+def _cookie_screen(uid):
+    info = cookies.status()
+    if info is None:
+        status = t(uid, "cookies_none")
+    else:
+        date = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(info.updated))
+        status = t(uid, "cookies_active", date=date, count=info.youtube, login=_login_text(uid, info))
+    rows = [[Button(t(uid, "btn_cookies_upload"), callback_data="cookies_upload")]]
+    if cookies.exists():
+        rows.append([Button(t(uid, "btn_cookies_delete"), callback_data="cookies_delete")])
+    return t(uid, "cookies_menu", status=status), InlineKeyboardMarkup(rows)
+
+
+@app.on_message(admin_only & button("btn_cookies"))
+async def cookie_menu(client, message):
+    text, markup = _cookie_screen(message.from_user.id)
+    await message.reply(text, reply_markup=markup)
+
+
+@app.on_callback_query(filters.regex(r"^cookies_(upload|delete|cancel)$") & filters.user(config.ADMIN_ID))
+async def cookie_callback(client, query):
+    await ack(query)
+    if query.message is None:
+        return
+    uid = query.from_user.id
+    action = query.data.split("_")[1]
+
+    if action == "upload":
+        state.prompts[uid] = state.Prompt("cookies")
+        await client.send_message(query.message.chat.id, t(uid, "cookies_send_file"),
+                                  reply_markup=InlineKeyboardMarkup([
+                                      [Button(t(uid, "btn_cancel_op"), callback_data="cookies_cancel")],
+                                  ]))
+    elif action == "delete":
+        cookies.remove()
+        await edit(query.message, t(uid, "cookies_deleted"))
+    else:
+        prompt = state.prompts.get(uid)
+        if prompt is not None and prompt.kind == "cookies":
+            del state.prompts[uid]
+        await edit(query.message, t(uid, "cancelled"))
+
+
+async def on_cookie_file(client, message, media):
+    """Called by the file handler when the admin sends a cookie file."""
+    uid = message.from_user.id
+    if (getattr(media, "file_size", 0) or 0) > cookies.MAX_SIZE:
+        await message.reply(t(uid, "cookies_too_large"))
+        return
+    try:
+        buffer = await client.download_media(message, in_memory=True)
+        if not buffer:
+            raise UserError("tg_download_failed")
+        info = cookies.save(buffer.getvalue())
+    except UserError as e:
+        # The prompt stays open, so the admin can simply send a better file.
+        await message.reply(e.text(uid))
+        return
+    state.prompts.pop(uid, None)
+    await message.reply(t(uid, "cookies_saved", count=info.youtube, login=_login_text(uid, info)))

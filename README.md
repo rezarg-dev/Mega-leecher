@@ -240,31 +240,31 @@ Send **📂 اتصال به گوگل درایو** to the bot and follow the step
 
 ---
 
-## 🎬 YouTube Cookies (Optional)
+## 🎬 YouTube Cookies (Recommended)
 
-To download age-restricted or member-only videos, you need to provide a `cookies.txt` file from a logged-in YouTube session.
+YouTube often blocks downloads from servers ("Sign in to confirm you're not a bot") unless the
+requests carry the cookies of a signed-in account. Cookies expire after a while, so the bot lets the
+admin replace them at any time, straight from Telegram.
 
-### Step 1 — Browse YouTube first
-Open Firefox, log in to your Google account, and browse YouTube for a few minutes. This ensures fresh, valid session cookies are stored in your browser.
+### Step 1 — Export the cookies
+1. Install the **"Get cookies.txt LOCALLY"** extension in Firefox
+2. Open a **private window** and sign in to your Google account there
+3. In the same window, open `https://www.youtube.com/robots.txt`
+4. Click the extension icon and export the cookies in **Netscape** format
+5. **Close the private window** and never open that session again
 
-### Step 2 — Install the extension
-Install the **"Get cookies.txt LOCALLY"** extension from the Firefox Add-ons store.
+> ⚠️ Step 5 matters: if you keep browsing YouTube with the exported session, YouTube rotates the
+> cookies and the file stops working within hours. A session that is never used again lasts much longer.
 
-> ⚠️ Make sure to use Firefox, not Chrome. The extension works more reliably with YouTube on Firefox.
+### Step 2 — Send them to the bot
+As the admin, tap **🍪 YouTube Cookies** in the bot menu, then **📤 Upload New Cookies** and send the
+file. (Sending a file named exactly `cookies.txt` works too.) The bot checks the file, tells you whether
+it contains a signed-in session, and uses it from the next download on — no restart needed.
 
-### Step 3 — Export cookies
-1. Go to [youtube.com](https://youtube.com) while logged in
-2. Click the extension icon in the toolbar
-3. Set **Export Format** to `Netscape`
-4. Click **Export As** and save the file
-5. Rename the saved file to `cookies.txt`
+When YouTube rejects the cookies, the bot sends the admin a warning so you know it is time to export new ones.
 
-### Step 4 — Place the file on your server
-```bash
-cp cookies.txt /opt/mega-leecher/cookies.txt
-```
-
-No restart is needed: the file is read for every download.
+You can still place the file by hand if you prefer: `/opt/mega-leecher/cookies.txt` for a normal
+install, or `data/cookies.txt` with Docker.
 
 ---
 
@@ -298,6 +298,7 @@ Mega-leecher/
 │   ├── jobs.py             # The pipeline: queue → fetch → deliver
 │   ├── net.py              # Direct-link downloads
 │   ├── youtube.py          # YouTube / Instagram through yt-dlp
+│   ├── cookies.py          # YouTube cookie file: checks, storage, expiry alerts
 │   ├── torrent.py          # Torrents through libtorrent
 │   ├── archive.py          # RAR and ZIP packaging
 │   ├── media.py            # Sending files back to Telegram
