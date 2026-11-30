@@ -1,0 +1,17 @@
+.git
+.gitignore
+.env
+config.env
+*.json
+cookies.txt
+*.session*
+data/
+temp/
+venv/
+pot-provider/
+__pycache__/
+*.pyc
+README.md
+setup.sh
+mega-leecher.sh
+mega-leecher.service

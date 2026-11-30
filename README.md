@@ -112,6 +112,33 @@ bash Mega-leecher/setup.sh
 
 ---
 
+## 🐳 Docker
+
+```bash
+git clone https://github.com/rezarg-dev/Mega-leecher.git
+cd Mega-leecher
+cp .env.example .env      # fill in your bot credentials
+mkdir -p data
+docker compose pull
+docker compose up -d
+```
+
+Settings live in `.env`. Databases, the Telegram session and the YouTube cookies live in `data/`.
+Upload the cookies from Telegram: admin menu → **🍪 YouTube Cookies**.
+
+yt-dlp is updated automatically every time the container starts, so when YouTube downloads
+break, `docker compose restart bot` is usually all it takes. Set `YTDLP_AUTO_UPDATE=0` in `.env`
+to turn this off. A fresh image is also published every Monday.
+
+| Task | Command |
+|------|---------|
+| Logs | `docker compose logs -f bot` |
+| Restart (also updates yt-dlp) | `docker compose restart bot` |
+| Update to the newest image | `docker compose pull && docker compose up -d` |
+| Stop | `docker compose stop` |
+
+---
+
 ## ⚙️ Configuration
 
 After installation your config is stored at `/opt/mega-leecher/config.env`.

@@ -1,0 +1,18 @@
+services:
+  pot-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:2.0.2
+    restart: unless-stopped
+    init: true
+
+  bot:
+    image: rezargdev/mega-leecher:latest
+    build: .
+    platform: linux/amd64
+    restart: unless-stopped
+    init: true
+    depends_on:
+      - pot-provider
+    network_mode: "service:pot-provider"
+    env_file: .env
+    volumes:
+      - ./data:/data
