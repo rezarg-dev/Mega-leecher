@@ -15,6 +15,9 @@
 [![Pyrogram](https://img.shields.io/badge/Pyrogram-2.x-blue?style=flat-square)](https://pyrogram.org)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux-orange?style=flat-square&logo=linux)](https://linux.org)
+[![Docker Hub](https://img.shields.io/docker/v/rezargdev/mega-leecher?sort=semver&label=Docker%20Hub&style=flat-square&logo=docker)](https://hub.docker.com/r/rezargdev/mega-leecher)
+[![Docker Pulls](https://img.shields.io/docker/pulls/rezargdev/mega-leecher?style=flat-square&logo=docker)](https://hub.docker.com/r/rezargdev/mega-leecher)
+[![Docker image](https://img.shields.io/github/actions/workflow/status/rezarg-dev/Mega-leecher/docker-publish.yml?branch=main&label=image%20build&style=flat-square&logo=githubactions)](https://github.com/rezarg-dev/Mega-leecher/actions/workflows/docker-publish.yml)
 
 </div>
 
@@ -76,9 +79,19 @@ Every contribution, no matter the size, helps keep this project alive. ❤️
 | RAM | 1GB minimum (2GB recommended) |
 | Root access | Required |
 
+With [Docker](#-docker) the only requirement is a 64-bit x86 (amd64) Linux server with Docker
+installed — everything else comes inside the image.
+
 ---
 
 ## 🚀 Installation
+
+There are two ways to run Mega Leecher:
+
+| | Best for |
+|---|---|
+| **[Docker](#-docker)** (recommended) | Any amd64 Linux server. Nothing to install apart from Docker, updates with one command |
+| **Installer script** (below) | Ubuntu / Debian servers where you want a classic systemd service and the `mega-leecher` menu |
 
 ```bash
 # Clone the repository
@@ -114,6 +127,16 @@ bash Mega-leecher/setup.sh
 
 ## 🐳 Docker
 
+A ready-made image is published on Docker Hub:
+**[rezargdev/mega-leecher](https://hub.docker.com/r/rezargdev/mega-leecher)** (linux/amd64).
+It contains Python, yt-dlp, Deno, ffmpeg, RAR and libtorrent, so the server only needs Docker:
+
+```bash
+curl -fsSL https://get.docker.com | sh
+```
+
+### Run it
+
 ```bash
 git clone https://github.com/rezarg-dev/Mega-leecher.git
 cd Mega-leecher
@@ -121,27 +144,103 @@ cp .env.example .env      # fill in your bot credentials
 mkdir -p data
 docker compose pull
 docker compose up -d
+docker compose logs -f bot
 ```
 
-Settings live in `.env`. Databases, the Telegram session and the YouTube cookies live in `data/`.
-Upload the cookies from Telegram: admin menu → **🍪 YouTube Cookies**.
+The log shows `running as @your_bot` once the bot is online. Cloning the repository is optional:
+the two files you need are [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example).
+The [Docker Hub page](https://hub.docker.com/r/rezargdev/mega-leecher) has a step-by-step guide
+that needs nothing but those two files.
+
+`docker compose` starts two containers:
+
+| Container | Purpose |
+|-----------|---------|
+| `bot` | The bot itself (`rezargdev/mega-leecher`) |
+| `pot-provider` | The YouTube PO Token provider ([bgutil-ytdlp-pot-provider](https://github.com/Brainicism/bgutil-ytdlp-pot-provider)). Keep it at `2.0.2`, the same version the image uses |
+
+### Where things live
+
+| What | Where |
+|------|-------|
+| Settings | `.env` (same variables as in **Configuration** below); apply changes with `docker compose up -d` |
+| Users, GitHub / Drive accounts, Telegram session, YouTube cookies | `data/` — back up this folder and `.env` to move the bot to another server |
+
+Upload the YouTube cookies from Telegram: admin menu → **🍪 YouTube Cookies**.
+
+### Keeping YouTube working
 
 yt-dlp is updated automatically every time the container starts, so when YouTube downloads
 break, `docker compose restart bot` is usually all it takes. Set `YTDLP_AUTO_UPDATE=0` in `.env`
-to turn this off. A fresh image is also published every Monday.
+to turn this off. A new image is also built after every change to the code (see
+**Automated Image Builds** below).
 
 | Task | Command |
 |------|---------|
 | Logs | `docker compose logs -f bot` |
 | Restart (also updates yt-dlp) | `docker compose restart bot` |
 | Update to the newest image | `docker compose pull && docker compose up -d` |
+| yt-dlp version | `docker compose exec bot /opt/venv/bin/python -m yt_dlp --version` |
 | Stop | `docker compose stop` |
+
+The `mega-leecher` menu is not part of the image — the commands above replace it.
+
+### Image tags
+
+| Tag | Meaning |
+|-----|---------|
+| `latest` | The newest build of the `main` branch |
+| `2.5.0`, `2.5`, … | Released versions. Pin one in `docker-compose.yml` (e.g. `image: rezargdev/mega-leecher:2.5`) to update only when you choose to |
+| `sha-xxxxxxx` | The exact commit an image was built from |
+
+### Building the image yourself
+
+`docker-compose.yml` also contains `build: .`, so from a clone of the repository:
+
+```bash
+docker compose build
+docker compose up -d
+```
+
+---
+
+## 🏗️ Automated Image Builds
+
+The image on Docker Hub is built and pushed by GitHub Actions
+([`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)):
+
+| Event | Tags pushed |
+|-------|-------------|
+| Push to `main` | `latest`, `sha-<commit>` |
+| Version tag `v1.2.3` | `1.2.3`, `1.2`, `sha-<commit>` |
+| **Run workflow** in the Actions tab | Same as a push to `main` |
+
+Commits that only change Markdown files or `LICENSE` do not trigger a build. Every build starts
+without cache, so each image comes with the newest yt-dlp and Ubuntu security updates.
+
+Publishing a release:
+
+```bash
+git tag v2.5.0
+git push origin v2.5.0
+```
+
+### Using the workflow in a fork
+
+1. Create an access token on Docker Hub: **Account settings → Personal access tokens**, permission **Read & Write**
+2. In your GitHub fork open **Settings → Secrets and variables → Actions** and add:
+   - under **Variables**: `DOCKERHUB_USERNAME` = your Docker Hub user name
+   - under **Secrets**: `DOCKERHUB_TOKEN` = the token from step 1
+3. Push a commit or start the workflow from the **Actions** tab
+
+The image is then published as `<your-user>/mega-leecher`; point `image:` in `docker-compose.yml` to it.
 
 ---
 
 ## ⚙️ Configuration
 
 After installation your config is stored at `/opt/mega-leecher/config.env`.
+With Docker the same variables go into `.env` instead.
 
 For a manual setup, copy the example file to get started:
 ```bash
@@ -159,8 +258,9 @@ nano config.env
 | `GOOGLE_CLIENT_ID` | Google OAuth Client ID (optional) |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth Client Secret (optional) |
 | `MAX_CONCURRENT_JOBS` | How many jobs of regular users run at once (optional, default `4`) |
+| `YTDLP_AUTO_UPDATE` | Docker only: `0` turns off the yt-dlp update at container start (optional, default on) |
 
-> ⚠️ `config.env` is listed in `.gitignore` — never commit it to version control.
+> ⚠️ `config.env`, `.env` and `data/` are listed in `.gitignore` — never commit them to version control.
 
 ---
 
@@ -338,12 +438,20 @@ Mega-leecher/
 ├── mega-leecher.sh         # Management CLI (installed as `mega-leecher`)
 ├── mega-leecher.service    # Systemd unit for manual installs
 ├── config.env.example      # Configuration template
+├── Dockerfile              # The Docker image
+├── docker-entrypoint.sh    # Container start: updates yt-dlp, then runs the bot
+├── docker-compose.yml      # Bot + PO Token provider
+├── .env.example            # Settings template for Docker
+├── .dockerignore
+├── .github/workflows/
+│   └── docker-publish.yml  # Builds the image and pushes it to Docker Hub
 ├── requirements.txt
 └── README.md
 ```
 
 Runtime files — `config.env`, `users_db.json`, `github_db.json`, `drive_db.json`, `cookies.txt`,
 the session file and `temp/` — live next to `bot.py` and are ignored by git.
+With Docker they live in `data/` instead (the `MEGA_LEECHER_DATA` directory inside the container).
 
 ---
 
