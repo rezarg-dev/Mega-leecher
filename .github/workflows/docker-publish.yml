@@ -1,7 +1,8 @@
-# Builds the Docker image and pushes it to Docker Hub:
-#  - on every push to main (code changes),
-#  - every Monday (new yt-dlp release, Ubuntu security updates),
-#  - by hand from the Actions tab ("Run workflow").
+# Builds the Docker image and pushes it to Docker Hub.
+#
+#  - Every push to main      -> tags  latest  and  sha-<commit>
+#  - Every version tag v1.2.3 -> tags  1.2.3, 1.2  and  latest
+#  - By hand from the Actions tab ("Run workflow")
 #
 # Needs two settings in the GitHub repository (Settings → Secrets and variables → Actions):
 #  - variable DOCKERHUB_USERNAME: your Docker Hub user name
@@ -12,9 +13,8 @@ name: Docker image
 on:
   push:
     branches: [main]
+    tags: ["v*.*.*"]
     paths-ignore: ["**.md", "LICENSE"]
-  schedule:
-    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 jobs:
@@ -30,11 +30,16 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Choose image tags
+      - name: Work out the image tags
         id: meta
-        run: |
-          image="${{ vars.DOCKERHUB_USERNAME }}/mega-leecher"
-          echo "tags=${image}:latest,${image}:$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ vars.DOCKERHUB_USERNAME }}/mega-leecher
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
 
       # No cache, on purpose: every build installs the newest yt-dlp and Ubuntu packages.
       - uses: docker/build-push-action@v7
@@ -45,3 +50,4 @@ jobs:
           no-cache: true
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
