@@ -130,7 +130,7 @@ async def setup(request):
     problem = auth.check_credentials(name, password)
     if problem:
         return _error(problem)
-    lang = data.get("lang") if data.get("lang") in ("fa", "en") else "fa"
+    lang = data.get("lang") if data.get("lang") in ("fa", "en") else "en"
     auth.set_account(name, password)
     auth.update_settings({"lang": lang})
     log.info("web panel account '%s' created", name)

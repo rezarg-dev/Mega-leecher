@@ -171,7 +171,7 @@
 
   const QUALITY_ORDER = ["2160", "1080", "720", "480", "360", "mp3"];
   const S = {
-    lang: "fa", theme: "dark", csrf: null, username: null, version: "",
+    lang: "en", theme: "dark", csrf: null, authLang: null, username: null, version: "",
     view: "download", tasks: [], known: {}, overview: null, path: "", events: null, offered: new Set(),
     taskEls: new Map(),
   };
@@ -382,7 +382,7 @@
 
   // ── Language & theme ───────────────────────────────────────
   function applyLang(lang) {
-    S.lang = lang === "en" ? "en" : "fa";
+    S.lang = lang === "fa" ? "fa" : "en";
     document.documentElement.lang = S.lang;
     document.documentElement.dir = S.lang === "fa" ? "rtl" : "ltr";
     document.title = t("brand");
@@ -412,11 +412,18 @@
     try { info = await api("GET", "/api/session"); }
     catch (e) { showFatal(); return; }
     S.version = info.version;
-    if (info.setup) { applyLang(storage.get("ml-lang") || "fa"); return renderAuth("setup"); }
+    if (info.setup) { applyLang(storage.get("ml-lang") || "en"); return renderAuth("setup"); }
     if (!info.logged_in) { applyLang(storage.get("ml-lang") || info.lang); return renderAuth("login"); }
     S.csrf = info.csrf;
     S.username = info.username;
-    applyLang(info.lang);
+    if (S.authLang && S.authLang !== info.lang) {
+      // The language picked on the login page wins over the one saved before.
+      applyLang(S.authLang);
+      try { await api("POST", "/api/settings", { lang: S.lang }); } catch (e) { /* keep it for this visit */ }
+    } else {
+      applyLang(info.lang);
+    }
+    S.authLang = null;
     await loadOverview();
     startEvents();
     render();
@@ -477,6 +484,7 @@
         message.textContent = "";
         if (mode === "setup" && pass.value !== pass2.value) { message.textContent = t("mismatch"); card.classList.add("shake"); setTimeout(() => card.classList.remove("shake"), 500); return; }
         busy(submit, true);
+        S.authLang = S.lang;
         try {
           if (mode === "setup") await api("POST", "/api/setup", { username: user.value.trim(), password: pass.value, lang: S.lang });
           else await api("POST", "/api/login", { username: user.value.trim(), password: pass.value });
@@ -499,7 +507,7 @@
       mode === "login" ? forgotHint() : null);
 
     card.append(
-      h("div", { class: "lang-row" }, langSwitch((l) => { applyLang(l); storage.set("ml-lang", l); renderAuth(mode); })),
+      h("div", { class: "lang-row" }, langSwitch((l) => { applyLang(l); S.authLang = l; storage.set("ml-lang", l); renderAuth(mode); })),
       h("div", { class: "orbit-logo big" }, h("span"), h("span"), h("span")),
       h("h1", {}, t(mode === "setup" ? "setup_title" : "login_title")),
       h("p", {}, t(mode === "setup" ? "setup_sub" : "login_sub")),

@@ -21,7 +21,7 @@ LOCK_AFTER = 5              # failed logins from one address before it is locked
 LOCK_BASE = 60              # seconds; doubles with every further failure
 LOCK_MAX = 15 * 60
 
-DEFAULT_SETTINGS = {"lang": "fa", "max_size_mb": 0, "torrent": True}
+DEFAULT_SETTINGS = {"lang": "en", "max_size_mb": 0, "torrent": True}
 
 store = JsonStore(config.WEB_DB)
 _failures = {}              # address -> [count, locked until]
