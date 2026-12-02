@@ -7,12 +7,13 @@
 #   bash setup.sh --update   code + Python packages only (used by the CLI)
 #
 #   Running it again never touches config.env, the user databases,
-#   cookies.txt or the Telegram session.
+#   cookies.txt, the Telegram session, the web panel login or downloads.
 # ============================================================
 set -euo pipefail
 
 INSTALL_DIR="/opt/mega-leecher"
 SERVICE_NAME="mega-leecher"
+WEB_SERVICE="mega-leecher-web"
 POT_SERVICE="bgutil-pot-provider"
 POT_REPO="https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git"
 NODE_MAJOR=22
@@ -20,7 +21,7 @@ CLI_PATH="/usr/local/bin/mega-leecher"
 LOG_FILE="/tmp/mega-leecher-setup.log"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CODE_FILES=(leecher bot.py broadcast.py requirements.txt)
+CODE_FILES=(leecher bot.py web.py broadcast.py requirements.txt)
 
 # The token server must be the same version as the yt-dlp plugin pinned in
 # requirements.txt; the plugin refuses to talk to any other major version.
@@ -28,6 +29,10 @@ POT_VERSION="$(sed -n 's/^bgutil-ytdlp-pot-provider==//p' "$SCRIPT_DIR/requireme
 
 MODE="install"
 [[ "${1:-}" == "--update" ]] && MODE="update"
+
+# Which parts run: the Telegram bot (on by default) and the web panel (off by default).
+BOT_ON="yes"
+WEB_ON="no"
 
 # ── Output helpers ───────────────────────────────────────────
 RED='\033[0;31m';  GREEN='\033[0;32m';  YELLOW='\033[1;33m'
@@ -237,9 +242,54 @@ install_python_packages() {
 }
 
 # True when the installed code loads with the current configuration.
+# The bot needs its Telegram settings; the web panel needs none.
 code_loads() {
-    (cd "$INSTALL_DIR" && ./venv/bin/python -m compileall -q leecher bot.py broadcast.py \
-        && ./venv/bin/python -c "import leecher.main") >> "$LOG_FILE" 2>&1
+    local modules="import leecher.web.server"
+    [[ "$BOT_ON" == "yes" ]] && modules="$modules, leecher.main"
+    (cd "$INSTALL_DIR" && ./venv/bin/python -m compileall -q leecher bot.py web.py broadcast.py \
+        && ./venv/bin/python -c "$modules") >> "$LOG_FILE" 2>&1
+}
+
+# On an existing installation, keep whatever was switched on or off.
+detect_components() {
+    if [[ -f "/etc/systemd/system/${SERVICE_NAME}.service" ]]; then
+        systemctl is-enabled --quiet "$SERVICE_NAME" 2>/dev/null && BOT_ON="yes" || BOT_ON="no"
+    fi
+    if [[ -f "/etc/systemd/system/${WEB_SERVICE}.service" ]]; then
+        systemctl is-enabled --quiet "$WEB_SERVICE" 2>/dev/null && WEB_ON="yes" || WEB_ON="no"
+    fi
+}
+
+choose_components() {
+    section "Choose What to Run"
+    echo -e "${DIM}  The Telegram bot works inside Telegram. The web panel is a website on port 9097${RESET}"
+    echo -e "${DIM}  for YouTube and torrent downloads from the browser (no Telegram needed).${RESET}"
+    echo -e "${DIM}  Both can run side by side; either can be switched later with: mega-leecher${RESET}\n"
+    if confirm "Run the Telegram bot?" "y"; then BOT_ON="yes"; else BOT_ON="no"; fi
+    if confirm "Run the web panel (port 9097)?" "n"; then WEB_ON="yes"; else WEB_ON="no"; fi
+    if [[ "$BOT_ON" == "no" && "$WEB_ON" == "no" ]]; then
+        warn "Nothing selected — the Telegram bot will be installed."
+        BOT_ON="yes"
+    fi
+}
+
+web_port() {
+    local port=""
+    [[ -f "$INSTALL_DIR/config.env" ]] && port=$(sed -n 's/^WEB_PORT=//p' "$INSTALL_DIR/config.env" | tail -n 1 | tr -d '[:space:]"')
+    echo "${port:-9097}"
+}
+
+# Open (or close) the panel's port when ufw is active; other firewalls are left alone.
+web_firewall() {
+    local action="$1" port
+    port=$(web_port)
+    command -v ufw &>/dev/null || return 0
+    ufw status 2>/dev/null | grep -q "Status: active" || return 0
+    if [[ "$action" == "open" ]]; then
+        ufw allow "${port}/tcp" > /dev/null 2>&1 && success "Firewall (ufw): port ${port} opened"
+    else
+        ufw delete allow "${port}/tcp" > /dev/null 2>&1 || true
+    fi
 }
 
 write_config() {
@@ -249,9 +299,37 @@ write_config() {
         return
     fi
 
+    local api_id="" api_hash="" bot_token="" admin_id="" purchase="" gcid="" gcsecret=""
+    if [[ "$BOT_ON" == "yes" ]]; then
+        ask_telegram
+    fi
+
+    cat > "$INSTALL_DIR/config.env" << CONF
+# Mega Leecher Configuration
+# Generated: $(date)
+
+# Telegram bot (not needed by the web panel)
+API_ID=${api_id}
+API_HASH=${api_hash}
+BOT_TOKEN=${bot_token}
+ADMIN_ID=${admin_id}
+PURCHASE_USERNAME=${purchase}
+
+GOOGLE_CLIENT_ID=${gcid}
+GOOGLE_CLIENT_SECRET=${gcsecret}
+
+# Web panel (switch it on or off with: mega-leecher, option 13)
+#WEB_PORT=9097
+#WEB_DOWNLOAD_DIR=${INSTALL_DIR}/downloads
+CONF
+    chmod 600 "$INSTALL_DIR/config.env"
+    success "config.env saved (permissions: 600)"
+}
+
+# Asks for the Telegram settings; fills the variables of write_config.
+ask_telegram() {
     section "Bot Configuration"
     echo -e "${DIM}  Get API_ID and API_HASH from: my.telegram.org/apps${RESET}\n"
-    local api_id api_hash bot_token admin_id purchase gcid="" gcsecret=""
     read_val "API_ID (number):"                              api_id
     read_val "API_HASH:"                                     api_hash
     read_val "BOT_TOKEN (from @BotFather):"                  bot_token
@@ -283,22 +361,6 @@ write_config() {
     else
         info "Google Drive skipped. You can enable it later with: mega-leecher"
     fi
-
-    cat > "$INSTALL_DIR/config.env" << CONF
-# Mega Leecher Configuration
-# Generated: $(date)
-
-API_ID=${api_id}
-API_HASH=${api_hash}
-BOT_TOKEN=${bot_token}
-ADMIN_ID=${admin_id}
-PURCHASE_USERNAME=${purchase}
-
-GOOGLE_CLIENT_ID=${gcid}
-GOOGLE_CLIENT_SECRET=${gcsecret}
-CONF
-    chmod 600 "$INSTALL_DIR/config.env"
-    success "config.env saved (permissions: 600)"
 }
 
 install_services() {
@@ -355,9 +417,43 @@ StandardError=journal
 [Install]
 WantedBy=multi-user.target
 UNIT
+    cat > "/etc/systemd/system/${WEB_SERVICE}.service" << UNIT
+[Unit]
+Description=Mega Leecher Web Panel
+Documentation=https://github.com/rezarg-dev/Mega-leecher
+After=network-online.target ${POT_SERVICE}.service
+Wants=network-online.target ${POT_SERVICE}.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=${INSTALL_DIR}
+ExecStart=${INSTALL_DIR}/venv/bin/python web.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+UNIT
     systemctl daemon-reload
-    systemctl enable "$SERVICE_NAME" > /dev/null 2>&1
-    success "Bot service installed and enabled"
+
+    if [[ "$BOT_ON" == "yes" ]]; then
+        systemctl enable "$SERVICE_NAME" > /dev/null 2>&1
+        success "Telegram bot service installed and enabled"
+    else
+        systemctl disable --now "$SERVICE_NAME" > /dev/null 2>&1 || true
+        success "Telegram bot service installed (switched off)"
+    fi
+    if [[ "$WEB_ON" == "yes" ]]; then
+        systemctl enable "$WEB_SERVICE" > /dev/null 2>&1
+        web_firewall open
+        success "Web panel service installed and enabled"
+    else
+        systemctl disable --now "$WEB_SERVICE" > /dev/null 2>&1 || true
+        success "Web panel service installed (switched off)"
+    fi
 }
 
 install_cli() {
@@ -366,17 +462,33 @@ install_cli() {
 }
 
 start_bot() {
-    info "Starting service..."
-    systemctl restart "$SERVICE_NAME"
+    if [[ "$BOT_ON" == "yes" ]]; then
+        info "Starting the Telegram bot..."
+        systemctl restart "$SERVICE_NAME"
+    fi
+    if [[ "$WEB_ON" == "yes" ]]; then
+        info "Starting the web panel..."
+        systemctl restart "$WEB_SERVICE"
+    fi
     sleep 3
-    if systemctl is-active --quiet "$SERVICE_NAME"; then
-        success "Bot is running!"
-    else
-        warn "Bot failed to start. Last 30 log lines:"
-        echo ""
-        journalctl -u "$SERVICE_NAME" -n 30 --no-pager || true
-        echo ""
-        warn "Fix the issue and use 'mega-leecher' to start the bot."
+    if [[ "$BOT_ON" == "yes" ]]; then
+        if systemctl is-active --quiet "$SERVICE_NAME"; then
+            success "Bot is running!"
+        else
+            warn "Bot failed to start. Last 30 log lines:"
+            echo ""
+            journalctl -u "$SERVICE_NAME" -n 30 --no-pager || true
+            echo ""
+            warn "Fix the issue and use 'mega-leecher' to start the bot."
+        fi
+    fi
+    if [[ "$WEB_ON" == "yes" ]]; then
+        if systemctl is-active --quiet "$WEB_SERVICE"; then
+            success "Web panel is running at: $(cd "$INSTALL_DIR" && ./venv/bin/python web.py url 2>/dev/null)"
+        else
+            warn "The web panel failed to start. Last 20 log lines:"
+            journalctl -u "$WEB_SERVICE" -n 20 --no-pager || true
+        fi
     fi
 }
 
@@ -387,14 +499,16 @@ run_update() {
     check_sources
     : > "$LOG_FILE"
 
-    systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+    detect_components
+    systemctl stop "$SERVICE_NAME" "$WEB_SERVICE" 2>/dev/null || true
     install_code
     install_python_packages
     if ! code_loads; then
         warn "The new version does not load — restoring the previous one."
         tail -n 15 "$LOG_FILE" | sed 's/^/      /'
         restore_backup || error "No backup to restore. See $LOG_FILE"
-        systemctl start "$SERVICE_NAME" 2>/dev/null || true
+        [[ "$BOT_ON" == "yes" ]] && systemctl start "$SERVICE_NAME" 2>/dev/null
+        [[ "$WEB_ON" == "yes" ]] && systemctl start "$WEB_SERVICE" 2>/dev/null
         error "Update aborted; the previous version is running again."
     fi
     local with_pot="no"
@@ -413,9 +527,14 @@ run_install() {
     install_system_packages
 
     section "Installing Mega Leecher"
+    if [[ -f "$INSTALL_DIR/config.env" ]]; then
+        detect_components
+    else
+        choose_components
+    fi
     if [[ -d "$INSTALL_DIR" ]]; then
         warn "$INSTALL_DIR already exists — upgrading in place (settings and data are kept)."
-        systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+        systemctl stop "$SERVICE_NAME" "$WEB_SERVICE" 2>/dev/null || true
     fi
     install_code
     success "Bot files copied to $INSTALL_DIR"
@@ -435,7 +554,7 @@ run_install() {
         success "Code and configuration load correctly"
     else
         tail -n 15 "$LOG_FILE" | sed 's/^/      /'
-        error "The bot does not load. Check $INSTALL_DIR/config.env and run setup.sh again."
+        error "Mega Leecher does not load. Check $INSTALL_DIR/config.env and run setup.sh again."
     fi
     start_bot
 
@@ -444,8 +563,14 @@ run_install() {
     echo -e "${BOLD}${GREEN}  |   Mega Leecher installation complete!    |${RESET}"
     echo -e "${BOLD}${GREEN}  +------------------------------------------+${RESET}"
     echo ""
-    echo -e "  ${CYAN}Manage the bot anytime with:${RESET}"
+    echo -e "  ${CYAN}Manage the bot and the web panel anytime with:${RESET}"
     echo -e "  ${BOLD}    mega-leecher${RESET}"
+    if [[ "$WEB_ON" == "yes" ]]; then
+        echo ""
+        echo -e "  ${CYAN}Open the web panel in your browser:${RESET}"
+        echo -e "  ${BOLD}    $(cd "$INSTALL_DIR" && ./venv/bin/python web.py url 2>/dev/null)${RESET}"
+        echo -e "  ${DIM}  The first visit asks you to choose a username and password.${RESET}"
+    fi
     echo ""
 }
 

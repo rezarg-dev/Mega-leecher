@@ -19,6 +19,8 @@ from pyrogram.errors import (
 
 from leecher import config, db
 
+config.require_telegram()
+
 MESSAGES = {
     "fa": """
 🆕 **قابلیت جدید: تقسیم‌بندی با حجم دلخواه**

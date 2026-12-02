@@ -23,6 +23,13 @@ EXPIRED_SIGNS = (
 # yt-dlp itself treats LOGIN_INFO plus one of these as "logged in".
 _SID_COOKIES = {"SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"}
 
+# Left next to the cookie file when YouTube stops accepting it, so that the bot
+# and the web panel both know, whichever of them noticed.
+EXPIRED_MARK = os.path.join(config.DATA_DIR, ".cookies-expired")
+
+# Coroutine function called (at most every ALERT_INTERVAL) when the cookies stop working.
+alert = None
+
 _last_alert = 0.0
 
 
@@ -31,6 +38,7 @@ class CookieInfo:
     youtube: int            # cookies for youtube.com
     logged_in: bool         # the file carries a signed-in session
     updated: float = 0.0    # when the file was saved
+    expired: bool = False   # YouTube has rejected the file since it was saved
 
 
 def inspect(data):
@@ -76,6 +84,7 @@ def save(data):
             pass
         raise
     _reset_alert()
+    _clear_mark()
     info.updated = time.time()
     return info
 
@@ -86,6 +95,7 @@ def status():
         with open(config.COOKIES_FILE, "rb") as f:
             info = inspect(f.read())
         info.updated = os.path.getmtime(config.COOKIES_FILE)
+        info.expired = os.path.getmtime(EXPIRED_MARK) >= info.updated if os.path.exists(EXPIRED_MARK) else False
         return info
     except (OSError, UserError):
         return None
@@ -100,6 +110,22 @@ def remove():
         os.unlink(config.COOKIES_FILE)
     except FileNotFoundError:
         pass
+    _clear_mark()
+
+
+def _clear_mark():
+    try:
+        os.unlink(EXPIRED_MARK)
+    except OSError:
+        pass
+
+
+def _set_mark():
+    try:
+        with open(EXPIRED_MARK, "w"):
+            pass
+    except OSError:
+        pass
 
 
 def _reset_alert():
@@ -113,15 +139,24 @@ def looks_expired(stderr):
 
 
 async def check(stderr):
-    """Warn the admin (at most every few hours) when yt-dlp says the cookies stopped working."""
+    """Note when yt-dlp says the cookies stopped working, and raise the alert at most every few hours."""
     global _last_alert
-    if not looks_expired(stderr) or time.time() - _last_alert < ALERT_INTERVAL:
+    if not looks_expired(stderr):
+        return
+    if exists():
+        _set_mark()
+    if alert is None or time.time() - _last_alert < ALERT_INTERVAL:
         return
     _last_alert = time.time()
+    try:
+        await alert()
+    except Exception as e:
+        log.warning("could not send the cookie alert: %s", e)
+
+
+async def telegram_alert():
+    """The bot's alert: a message to the admin."""
     # Imported here: the client needs the full configuration, this module does not.
     from .client import app
     from .db import t
-    try:
-        await app.send_message(config.ADMIN_ID, t(config.ADMIN_ID, "cookies_alert"))
-    except Exception as e:
-        log.warning("could not send the cookie alert: %s", e)
+    await app.send_message(config.ADMIN_ID, t(config.ADMIN_ID, "cookies_alert"))

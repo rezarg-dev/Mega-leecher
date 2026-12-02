@@ -2,6 +2,8 @@ from pyrogram import Client, enums
 
 from . import config
 
+config.require_telegram()
+
 app = Client(
     "mega_leecher",
     api_id=config.API_ID,

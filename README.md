@@ -9,7 +9,7 @@
 ╚═╝     ╚═╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝    ╚══════╝╚══════╝╚══════╝ ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
 ```
 
-**A powerful Telegram bot for downloading, processing and managing files**
+**A powerful Telegram bot for downloading, processing and managing files — now with a web panel for your browser**
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square&logo=python)](https://python.org)
 [![Pyrogram](https://img.shields.io/badge/Pyrogram-2.x-blue?style=flat-square)](https://pyrogram.org)
@@ -20,6 +20,8 @@
 [![Docker image](https://img.shields.io/github/actions/workflow/status/rezarg-dev/Mega-leecher/docker-publish.yml?branch=main&label=image%20build&style=flat-square&logo=githubactions)](https://github.com/rezarg-dev/Mega-leecher/actions/workflows/docker-publish.yml)
 
 </div>
+
+<p align="center"><img src="docs/web-panel.jpg" alt="The Mega Leecher web panel" width="860"></p>
 
 ---
 
@@ -62,6 +64,13 @@ Every contribution, no matter the size, helps keep this project alive. ❤️
 - Admin panel for user management
 - Persian and English interface, chosen per user
 
+### 🌐 Web Panel (new in 3.0)
+- A website for **YouTube** (360p – 4K, MP3) and **torrent** downloads — no Telegram account needed
+- Files are downloaded to the machine the panel runs on and saved from the browser
+- Live progress, cancel, file selection for torrents, a file manager with ZIP download of folders and in-browser playback
+- Its own login, created on the first visit; Persian and English, dark and light theme, works on phones
+- Runs next to the Telegram bot or on its own — see [Web Panel](#-web-panel)
+
 ### ⚙️ Under the Hood
 - Every job runs in the background and can be cancelled at any stage
 - One job at a time per user, with a server-wide limit so a small VPS is not overwhelmed
@@ -79,8 +88,8 @@ Every contribution, no matter the size, helps keep this project alive. ❤️
 | RAM | 1GB minimum (2GB recommended) |
 | Root access | Required |
 
-With [Docker](#-docker) the only requirement is a 64-bit x86 (amd64) Linux server with Docker
-installed — everything else comes inside the image.
+With [Docker](#-docker) the only requirement is a 64-bit x86 (amd64) machine with Docker installed —
+a Linux server, or a Windows / macOS computer with Docker Desktop. Everything else comes inside the image.
 
 ---
 
@@ -90,8 +99,8 @@ There are two ways to run Mega Leecher:
 
 | | Best for |
 |---|---|
-| **[Docker](#-docker)** (recommended) | Any amd64 Linux server. Nothing to install apart from Docker, updates with one command |
-| **Installer script** (below) | Ubuntu / Debian servers where you want a classic systemd service and the `mega-leecher` menu |
+| **[Docker](#-docker)** (recommended) | Any amd64 machine, including a home computer. Starts the **web panel** by default; the Telegram bot is one setting away |
+| **Installer script** (below) | Ubuntu / Debian servers where you want classic systemd services and the `mega-leecher` menu. Starts the **Telegram bot** by default; the web panel is one menu option away |
 
 ```bash
 # Clone the repository
@@ -103,17 +112,19 @@ bash setup.sh
 ```
 
 The installer will automatically:
-1. Install all system dependencies (apt packages, Node.js, Deno, Python packages)
-2. Build the YouTube PO Token provider and run it as a service
-3. Ask for your Telegram bot credentials
-4. Optionally configure Google Drive support
-5. Set up a systemd service that starts automatically on boot
-6. Install the `mega-leecher` management command
+1. Ask what to run: the Telegram bot (default: yes), the web panel (default: no), or both
+2. Install all system dependencies (apt packages, Node.js, Deno, Python packages)
+3. Build the YouTube PO Token provider and run it as a service
+4. Ask for your Telegram bot credentials (only when the bot is chosen)
+5. Optionally configure Google Drive support
+6. Set up systemd services (`mega-leecher` and `mega-leecher-web`) that start automatically on boot
+7. Install the `mega-leecher` management command
 
 ### Upgrading an existing installation
 
-Run the same two commands again on the server. The installer upgrades in place:
-`config.env`, the user databases, `cookies.txt` and the Telegram session are never touched.
+Run the same two commands again on the server, or use option 9 of the `mega-leecher` menu.
+The installer upgrades in place: `config.env`, the user databases, `cookies.txt`, the Telegram session,
+the web panel login and downloaded files are never touched, and whatever was switched on stays on.
 
 ```bash
 git clone https://github.com/rezarg-dev/Mega-leecher.git
@@ -140,47 +151,73 @@ curl -fsSL https://get.docker.com | sh
 ```bash
 git clone https://github.com/rezarg-dev/Mega-leecher.git
 cd Mega-leecher
-cp .env.example .env      # fill in your bot credentials
-mkdir -p data
 docker compose pull
+docker compose up -d
+docker compose logs -f web
+```
+
+That is all for the **web panel**: the log lists the panel's addresses, then open
+`http://localhost:9097` (or the address shown) and choose a username and password.
+On Windows and macOS this works the same with Docker Desktop.
+
+Cloning the repository is optional: the files you need are [`docker-compose.yml`](docker-compose.yml)
+and, for settings, [`.env.example`](.env.example). The
+[Docker Hub page](https://hub.docker.com/r/rezargdev/mega-leecher) has a step-by-step guide
+that needs nothing but those files.
+
+### Adding the Telegram bot
+
+```bash
+cp .env.example .env
+nano .env                 # fill in the Telegram values and uncomment COMPOSE_PROFILES=bot
 docker compose up -d
 docker compose logs -f bot
 ```
 
-The log shows `running as @your_bot` once the bot is online. Cloning the repository is optional:
-the two files you need are [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example).
-The [Docker Hub page](https://hub.docker.com/r/rezargdev/mega-leecher) has a step-by-step guide
-that needs nothing but those two files.
+The bot log shows `running as @your_bot` once it is online. To run **only** the bot, also put
+`WEB_ENABLED=0` into `.env`.
 
-`docker compose` starts two containers:
+> ⚠️ **Upgrading a Docker setup from 2.x?** The bot used to start by default; since 3.0 it needs
+> `COMPOSE_PROFILES=bot` in `.env`. Add that line, then `docker compose pull && docker compose up -d`.
+
+`docker compose` starts these containers:
 
 | Container | Purpose |
 |-----------|---------|
-| `bot` | The bot itself (`rezargdev/mega-leecher`) |
-| `pot-provider` | The YouTube PO Token provider ([bgutil-ytdlp-pot-provider](https://github.com/Brainicism/bgutil-ytdlp-pot-provider)). Keep it at `2.0.2`, the same version the image uses |
+| `web` | The web panel (`rezargdev/mega-leecher`, started with `python web.py`). On by default |
+| `bot` | The Telegram bot (same image). Only with `COMPOSE_PROFILES=bot` |
+| `pot-provider` | The YouTube PO Token provider ([bgutil-ytdlp-pot-provider](https://github.com/Brainicism/bgutil-ytdlp-pot-provider)). Keep it at `2.0.2`, the same version the image uses. The panel's port is published on this container, because the bot and the panel share its network |
+
+Both can run at the same time without getting in each other's way: they use separate working
+folders and databases, separate torrent ports and separate job limits. Only the YouTube cookies
+are shared on purpose — cookies uploaded in one are used by the other.
 
 ### Where things live
 
 | What | Where |
 |------|-------|
 | Settings | `.env` (same variables as in **Configuration** below); apply changes with `docker compose up -d` |
-| Users, GitHub / Drive accounts, Telegram session, YouTube cookies | `data/` — back up this folder and `.env` to move the bot to another server |
+| Users, GitHub / Drive accounts, Telegram session, YouTube cookies, web panel login | `data/` — back up this folder and `.env` to move to another machine |
+| Files downloaded with the web panel | `downloads/`, next to `docker-compose.yml` — also visible in Finder / Explorer |
 
-Upload the YouTube cookies from Telegram: admin menu → **🍪 YouTube Cookies**.
+Upload the YouTube cookies in the web panel (**Settings → YouTube cookies**) or from Telegram
+(admin menu → **🍪 YouTube Cookies**).
 
 ### Keeping YouTube working
 
-yt-dlp is updated automatically every time the container starts, so when YouTube downloads
-break, `docker compose restart bot` is usually all it takes. Set `YTDLP_AUTO_UPDATE=0` in `.env`
+yt-dlp is updated automatically every time a container starts, so when YouTube downloads
+break, `docker compose restart` is usually all it takes. Set `YTDLP_AUTO_UPDATE=0` in `.env`
 to turn this off. A new image is also built after every change to the code (see
 **Automated Image Builds** below).
 
 | Task | Command |
 |------|---------|
-| Logs | `docker compose logs -f bot` |
-| Restart (also updates yt-dlp) | `docker compose restart bot` |
+| Logs | `docker compose logs -f web` / `docker compose logs -f bot` |
+| Panel addresses | `docker compose exec web /opt/venv/bin/python web.py address` |
+| Forgotten panel password | `docker compose exec web /opt/venv/bin/python web.py reset-password` |
+| Restart (also updates yt-dlp) | `docker compose restart` |
 | Update to the newest image | `docker compose pull && docker compose up -d` |
-| yt-dlp version | `docker compose exec bot /opt/venv/bin/python -m yt_dlp --version` |
+| yt-dlp version | `docker compose exec web /opt/venv/bin/python -m yt_dlp --version` |
 | Stop | `docker compose stop` |
 
 The `mega-leecher` menu is not part of the image — the commands above replace it.
@@ -190,7 +227,7 @@ The `mega-leecher` menu is not part of the image — the commands above replace 
 | Tag | Meaning |
 |-----|---------|
 | `latest` | The newest build of the `main` branch |
-| `2.5.0`, `2.5`, … | Released versions. Pin one in `docker-compose.yml` (e.g. `image: rezargdev/mega-leecher:2.5`) to update only when you choose to |
+| `3.0.0`, `3.0`, … | Released versions. Pin one in `docker-compose.yml` (e.g. `image: rezargdev/mega-leecher:3.0`) to update only when you choose to |
 | `sha-xxxxxxx` | The exact commit an image was built from |
 
 ### Building the image yourself
@@ -221,8 +258,8 @@ without cache, so each image comes with the newest yt-dlp and Ubuntu security up
 Publishing a release:
 
 ```bash
-git tag v2.5.0
-git push origin v2.5.0
+git tag v3.0.0
+git push origin v3.0.0
 ```
 
 ### Using the workflow in a fork
@@ -234,6 +271,72 @@ git push origin v2.5.0
 3. Push a commit or start the workflow from the **Actions** tab
 
 The image is then published as `<your-user>/mega-leecher`; point `image:` in `docker-compose.yml` to it.
+
+---
+
+## 🌐 Web Panel
+
+The web panel is a website for YouTube and torrent downloads. It runs as its own service, next to
+the Telegram bot or without it, and is meant for using Mega Leecher from a browser — at home on
+your own computer, or on a server.
+
+### Turning it on
+
+| Installation | Default | How to switch |
+|--------------|---------|---------------|
+| Docker | **On** | `WEB_ENABLED=0` in `.env` turns it off |
+| Installer script | **Off** | `mega-leecher` → **13) Web panel** → turn on / off (also asked during the first install) |
+| Manual | — | `./venv/bin/python web.py` |
+
+The panel listens on port **9097** (`WEB_PORT`). It uses its own port and needs no web server, so an
+existing nginx or Apache on the same machine is not affected.
+
+### Finding its address
+
+When the panel starts, it prints every address it can be reached at:
+
+| Address | Meaning |
+|---------|---------|
+| `http://localhost:9097` | On the same computer |
+| `http://192.168.x.x:9097` | From other devices on the same network (phone, laptop) |
+| `http://<public IP>:9097` | On a server with a public IP address |
+
+The same list is shown in **Settings → Panel address**, in the status bar of the `mega-leecher` menu,
+and by `python web.py address`. Inside Docker the container cannot see your home network address:
+use `localhost` on the computer itself, or set `WEB_URL` in `.env` to the computer's address
+(`ipconfig` on Windows, `ipconfig getifaddr en0` on macOS, `hostname -I` on Linux).
+
+On a cloud server, open the port in the provider's firewall as well. The installer opens it in `ufw`
+when that is active.
+
+### First visit and login
+
+The first visit asks you to choose a username and password; from then on only these let you in.
+Passwords are stored as scrypt hashes, failed logins lock the address out for a while, and every
+request is protected against cross-site forgery.
+
+Forgot the password? Clear the login on the machine and choose a new one on the next visit:
+
+| Installation | Command |
+|--------------|---------|
+| Installer script | `mega-leecher` → 13 → **Reset the login** |
+| Docker | `docker compose exec web /opt/venv/bin/python web.py reset-password` |
+| Manual | `./venv/bin/python web.py reset-password` |
+
+The panel speaks plain HTTP, which is fine on a home network. On a public server, use a strong
+password — or put the panel behind your own HTTPS reverse proxy.
+
+### Using it
+
+- **Download** — paste a YouTube link and pick a quality (sizes are shown up front), paste a magnet
+  link, or drop a `.torrent` file anywhere on the page. Torrents with several files ask which ones to download.
+- **Files** — everything stays on the machine until you delete it: download, play in the browser,
+  download whole folders as ZIP, delete one file or everything. Disk usage is shown at the top.
+- **Settings** — language and theme, an optional size limit per download, torrent downloads on/off,
+  YouTube cookies, the panel's addresses and your password.
+
+Downloaded files go to `downloads/` (`/opt/mega-leecher/downloads` with the installer; `WEB_DOWNLOAD_DIR`
+changes it). Torrents show your IP address to other peers — do not download copyrighted material.
 
 ---
 
@@ -259,8 +362,16 @@ nano config.env
 | `GOOGLE_CLIENT_SECRET` | Google OAuth Client Secret (optional) |
 | `MAX_CONCURRENT_JOBS` | How many jobs of regular users run at once (optional, default `4`) |
 | `YTDLP_AUTO_UPDATE` | Docker only: `0` turns off the yt-dlp update at container start (optional, default on) |
+| `COMPOSE_PROFILES` | Docker only: `bot` also starts the Telegram bot |
+| `WEB_ENABLED` | `0` turns the web panel off (Docker; with the installer use the menu instead) |
+| `WEB_PORT` | Port of the web panel (default `9097`) |
+| `WEB_URL` | The panel's address, shown in the panel and the logs, e.g. `http://192.168.1.20:9097` (optional) |
+| `WEB_DOWNLOAD_DIR` | Where the web panel keeps downloaded files (default: `downloads` in the data folder) |
+| `WEB_MAX_JOBS` | Web panel downloads running at once (default `2`) |
 
-> ⚠️ `config.env`, `.env` and `data/` are listed in `.gitignore` — never commit them to version control.
+The Telegram values are needed only by the bot; the web panel runs without them.
+
+> ⚠️ `config.env`, `.env`, `data/` and `downloads/` are listed in `.gitignore` — never commit them to version control.
 
 ---
 
@@ -287,9 +398,12 @@ This opens an interactive management panel with a colored menu:
 | 9 | Update from GitHub (rolls back by itself if the new version does not start) |
 | 10 | Update yt-dlp and Deno — the usual fix when YouTube downloads suddenly stop working |
 | 11 | Reinstall (settings and user data are kept) |
-| 12 | Uninstall completely (a backup of your settings and data is saved to `/root` first) |
+| 12 | Uninstall completely (a backup of your settings and data is saved to `/root` first; downloaded files are deleted) |
+| 13 | Web panel: turn on / off, show its addresses, restart, logs, reset the login |
 
-The status bar at the top of the menu also shows the installed yt-dlp version.
+The status bar at the top of the menu shows whether the bot and the web panel are running, the
+panel's address and the installed yt-dlp version. Option 1 also switches the bot on in an
+installation that was set up with the web panel only.
 
 ---
 
@@ -390,6 +504,9 @@ it contains a signed-in session, and uses it from the next download on — no re
 
 When YouTube rejects the cookies, the bot sends the admin a warning so you know it is time to export new ones.
 
+The web panel has the same upload in **Settings → YouTube cookies** — both use the same file, and
+either one notices when YouTube stops accepting it.
+
 You can still place the file by hand if you prefer: `/opt/mega-leecher/cookies.txt` for a normal
 install, or `data/cookies.txt` with Docker.
 
@@ -413,7 +530,8 @@ The script uses its own Telegram session, so the bot keeps running while it work
 
 ```
 Mega-leecher/
-├── bot.py                  # Entry point
+├── bot.py                  # Entry point of the Telegram bot
+├── web.py                  # Entry point of the web panel (also: address, reset-password)
 ├── broadcast.py            # Send an announcement to all users
 ├── leecher/
 │   ├── main.py             # Startup and shutdown
@@ -421,6 +539,7 @@ Mega-leecher/
 │   ├── config.py           # Settings (reads config.env) and limits
 │   ├── lang.py             # Every user-facing text, Persian and English
 │   ├── db.py               # Users, GitHub and Drive accounts (JSON files)
+│   ├── store.py            # JSON file storage shared by the bot and the panel
 │   ├── state.py            # Pending files, open prompts, running jobs
 │   ├── jobs.py             # The pipeline: queue → fetch → deliver
 │   ├── net.py              # Direct-link downloads
@@ -433,14 +552,22 @@ Mega-leecher/
 │   ├── gdrive.py           # Google Drive (OAuth + resumable upload)
 │   ├── ui.py               # Keyboards, message helpers, progress
 │   ├── utils.py            # File names, subprocesses, formatting
-│   └── handlers/           # Telegram handlers, one module per area
+│   ├── handlers/           # Telegram handlers, one module per area
+│   └── web/                # The web panel
+│       ├── server.py       # HTTP server, API, live progress, file downloads
+│       ├── auth.py         # Login, sessions, throttling
+│       ├── tasks.py        # YouTube and torrent downloads of the panel
+│       ├── files.py        # The download folder
+│       ├── addresses.py    # Working out the panel's addresses
+│       └── static/         # The page itself: HTML, CSS, JavaScript, font
 ├── setup.sh                # Automated install / upgrade script
 ├── mega-leecher.sh         # Management CLI (installed as `mega-leecher`)
 ├── mega-leecher.service    # Systemd unit for manual installs
 ├── config.env.example      # Configuration template
+├── docs/                   # Images for this README
 ├── Dockerfile              # The Docker image
-├── docker-entrypoint.sh    # Container start: updates yt-dlp, then runs the bot
-├── docker-compose.yml      # Bot + PO Token provider
+├── docker-entrypoint.sh    # Container start: updates yt-dlp, then runs the bot or the panel
+├── docker-compose.yml      # Web panel, bot (optional) and PO Token provider
 ├── .env.example            # Settings template for Docker
 ├── .dockerignore
 ├── .github/workflows/
@@ -449,8 +576,8 @@ Mega-leecher/
 └── README.md
 ```
 
-Runtime files — `config.env`, `users_db.json`, `github_db.json`, `drive_db.json`, `cookies.txt`,
-the session file and `temp/` — live next to `bot.py` and are ignored by git.
+Runtime files — `config.env`, `users_db.json`, `github_db.json`, `drive_db.json`, `web.json`, `cookies.txt`,
+the session file, `temp/` and `downloads/` — live next to `bot.py` and are ignored by git.
 With Docker they live in `data/` instead (the `MEGA_LEECHER_DATA` directory inside the container).
 
 ---
@@ -476,8 +603,9 @@ python3 -m venv venv --system-site-packages
 cp config.env.example config.env
 nano config.env
 
-# 5. Run
+# 5. Run the bot, the web panel, or both (in two terminals or as two services)
 ./venv/bin/python bot.py
+./venv/bin/python web.py
 ```
 
 YouTube also needs [Deno](https://deno.com) and the

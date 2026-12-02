@@ -1,4 +1,4 @@
-"""Settings read from config.env, plus the limits shared across the bot."""
+"""Settings read from config.env, plus the limits shared by the bot and the web panel."""
 
 import os
 import sys
@@ -65,12 +65,23 @@ def _optional_int(key, default, minimum=1):
         _fail(f"'{key}' must be a number.")
 
 
-# Telegram
-API_ID = _required_int("API_ID")
-API_HASH = _required("API_HASH")
-BOT_TOKEN = _required("BOT_TOKEN")
-ADMIN_ID = _required_int("ADMIN_ID")
-PURCHASE_USERNAME = _required("PURCHASE_USERNAME")
+# Telegram: required by the bot only, so they are checked when the bot starts
+# (require_telegram). The web panel runs without them.
+API_ID = 0
+API_HASH = ""
+BOT_TOKEN = ""
+ADMIN_ID = 0
+PURCHASE_USERNAME = ""
+
+
+def require_telegram():
+    global API_ID, API_HASH, BOT_TOKEN, ADMIN_ID, PURCHASE_USERNAME
+    API_ID = _required_int("API_ID")
+    API_HASH = _required("API_HASH")
+    BOT_TOKEN = _required("BOT_TOKEN")
+    ADMIN_ID = _required_int("ADMIN_ID")
+    PURCHASE_USERNAME = _required("PURCHASE_USERNAME")
+
 
 # Google Drive (optional)
 GOOGLE_CLIENT_ID = _get("GOOGLE_CLIENT_ID")
@@ -81,6 +92,7 @@ MAX_CONCURRENT_JOBS = _optional_int("MAX_CONCURRENT_JOBS", 4)
 
 # Paths
 TEMP_DIR = os.path.join(DATA_DIR, "temp")
+WEB_DB = os.path.join(DATA_DIR, "web.json")
 USERS_DB = os.path.join(DATA_DIR, "users_db.json")
 GITHUB_DB = os.path.join(DATA_DIR, "github_db.json")
 DRIVE_DB = os.path.join(DATA_DIR, "drive_db.json")
@@ -105,3 +117,13 @@ DRIVE_DAILY_LIMIT = 10
 GITHUB_CHUNK_SIZE = 95 * MB       # GitHub rejects files over 100 MB
 GITHUB_REPO_MAX = 5 * GB
 GITHUB_MAX_REPOS = 3
+
+# Web panel
+WEB_ENABLED = _get("WEB_ENABLED") != "0"
+WEB_PORT = _optional_int("WEB_PORT", 9097)
+WEB_BIND = _get("WEB_BIND") or "0.0.0.0"
+WEB_URL = _get("WEB_URL").rstrip("/")
+WEB_MAX_JOBS = _optional_int("WEB_MAX_JOBS", 2)
+WEB_TORRENT_PORT = _optional_int("WEB_TORRENT_PORT", 6891)
+WEB_PUBLIC_IP_LOOKUP = _get("WEB_PUBLIC_IP_LOOKUP") != "0"
+WEB_DOWNLOAD_DIR = os.path.abspath(_get("WEB_DOWNLOAD_DIR") or os.path.join(DATA_DIR, "downloads"))

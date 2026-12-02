@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs every time the container starts: brings yt-dlp up to date, then starts the bot.
+# Runs every time a container starts: brings yt-dlp up to date, then starts the bot or the web panel.
 # YouTube changes something every few weeks and yt-dlp follows within days, so a
 # plain restart is enough to pick up the fix. Set YTDLP_AUTO_UPDATE=0 to turn it off.
 

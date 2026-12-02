@@ -25,9 +25,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY bot.py broadcast.py ./
+COPY bot.py web.py broadcast.py ./
 COPY leecher ./leecher
 
 VOLUME /data
+# The web panel (docker-compose.yml starts it with: python web.py).
+EXPOSE 9097
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["/opt/venv/bin/python", "bot.py"]

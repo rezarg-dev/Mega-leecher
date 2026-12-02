@@ -1,6 +1,3 @@
-from .db import t
-
-
 class Cancelled(Exception):
     """The user pressed the cancel button."""
 
@@ -14,4 +11,5 @@ class UserError(Exception):
         self.params = params
 
     def text(self, uid):
+        from .db import t      # the web panel uses these errors without the bot's databases
         return t(uid, self.key, **self.params)

@@ -6,6 +6,7 @@ config.env
 cookies.txt
 *.session*
 data/
+downloads/
 temp/
 venv/
 pot-provider/
@@ -15,3 +16,5 @@ README.md
 setup.sh
 mega-leecher.sh
 mega-leecher.service
+docs/
+DOCKERHUB.md

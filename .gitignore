@@ -5,13 +5,16 @@ config.env
 users_db.json
 github_db.json
 drive_db.json
+web.json
 *.json.broken-*
 cookies.txt
+.cookies-expired
 *.session
 *.session-journal
 
 # Working directories
 temp/
+downloads/
 venv/
 pot-provider/
 .backup/

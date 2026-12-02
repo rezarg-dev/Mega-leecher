@@ -4,6 +4,7 @@
 INSTALL_DIR="/opt/mega-leecher"
 PYTHON="$INSTALL_DIR/venv/bin/python"
 SERVICE_NAME="mega-leecher"
+WEB_SERVICE="mega-leecher-web"
 POT_SERVICE="bgutil-pot-provider"
 REPO_URL="https://github.com/rezarg-dev/Mega-leecher.git"
 CONFIG="$INSTALL_DIR/config.env"
@@ -40,8 +41,24 @@ print_logo() {
 get_status() {
     if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
         echo -e "${GREEN}${BOLD}  RUNNING${RESET}"
+    elif ! systemctl is-enabled --quiet "$SERVICE_NAME" 2>/dev/null; then
+        echo -e "${DIM}  OFF${RESET}"
     else
         echo -e "${RED}${BOLD}  STOPPED${RESET}"
+    fi
+}
+
+web_url() {
+    (cd "$INSTALL_DIR" && "$PYTHON" web.py url 2>/dev/null)
+}
+
+get_web_status() {
+    if systemctl is-active --quiet "$WEB_SERVICE" 2>/dev/null; then
+        echo -e "${GREEN}${BOLD}  RUNNING${RESET}  ${CYAN}$(web_url)${RESET}"
+    elif systemctl is-enabled --quiet "$WEB_SERVICE" 2>/dev/null; then
+        echo -e "${RED}${BOLD}  STOPPED${RESET}"
+    else
+        echo -e "${DIM}  OFF${RESET}"
     fi
 }
 
@@ -71,6 +88,7 @@ print_status_bar() {
     [[ -f "$INSTALL_DIR/.version" ]] && version=$(cat "$INSTALL_DIR/.version")
     ytdlp=$(pkg_version yt_dlp)
     echo -e "  ${DIM}Bot status:${RESET}     $(get_status)"
+    echo -e "  ${DIM}Web panel:${RESET}      $(get_web_status)"
     echo -e "  ${DIM}Google Drive:${RESET}   $(get_gdrive_status)"
     echo -e "  ${DIM}Version:${RESET}        ${DIM}  $version${RESET}"
     echo -e "  ${DIM}yt-dlp:${RESET}         ${DIM}  ${ytdlp:-not installed}${RESET}"
@@ -99,6 +117,9 @@ print_menu() {
     echo -e "  ${CYAN} 11)${RESET}  Reinstall"
     echo -e "  ${RED} 12)${RESET}  Uninstall completely"
     echo ""
+    echo -e "  ${BOLD}Web panel:${RESET}"
+    echo -e "  ${CYAN} 13)${RESET}  Web panel (on/off, address, login)"
+    echo ""
     echo -e "  ${CYAN}  0)${RESET}  Exit"
     echo ""
     echo -e "  ${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
@@ -115,7 +136,12 @@ report_running() {
     fi
 }
 
-do_start()   { systemctl start "$SERVICE_NAME";   report_running "Bot started successfully"; }
+do_start() {
+    # A web-only installation has the bot switched off; starting it switches it on.
+    systemctl enable "$SERVICE_NAME" > /dev/null 2>&1
+    systemctl start "$SERVICE_NAME"
+    report_running "Bot started successfully"
+}
 do_restart() { systemctl restart "$SERVICE_NAME"; report_running "Bot restarted"; }
 
 do_stop() {
@@ -262,9 +288,15 @@ do_update_components() {
     fi
 
     if [[ $changed -eq 1 ]]; then
-        step "Restarting the bot to load the new versions..."
-        systemctl restart "$SERVICE_NAME"
-        report_running "Bot restarted"
+        if systemctl is-active --quiet "$WEB_SERVICE"; then
+            systemctl restart "$WEB_SERVICE"
+            ok "Web panel restarted"
+        fi
+        if systemctl is-enabled --quiet "$SERVICE_NAME"; then
+            step "Restarting the bot to load the new versions..."
+            systemctl restart "$SERVICE_NAME"
+            report_running "Bot restarted"
+        fi
     fi
 }
 
@@ -280,28 +312,121 @@ do_uninstall() {
     local confirm_text backup
     echo ""
     echo -e "${RED}${BOLD}  WARNING: All bot files and settings will be deleted!${RESET}"
+    echo -e "${RED}  This includes the web panel's downloads in $INSTALL_DIR/downloads.${RESET}"
     echo -e "  Type ${BOLD}UNINSTALL${RESET} to confirm: \c"
     read -r confirm_text
     if [[ "$confirm_text" != "UNINSTALL" ]]; then
         echo -e "${CYAN}  Cancelled${RESET}"
         return
     fi
-    systemctl stop    "$SERVICE_NAME" "$POT_SERVICE" 2>/dev/null || true
-    systemctl disable "$SERVICE_NAME" "$POT_SERVICE" 2>/dev/null || true
+    systemctl stop    "$SERVICE_NAME" "$WEB_SERVICE" "$POT_SERVICE" 2>/dev/null || true
+    systemctl disable "$SERVICE_NAME" "$WEB_SERVICE" "$POT_SERVICE" 2>/dev/null || true
+    web_firewall close
 
     # One last copy of the things that cannot be recreated.
     backup="/root/mega-leecher-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
     if (cd "$INSTALL_DIR" 2>/dev/null && tar -czf "$backup" --ignore-failed-read \
-            config.env users_db.json github_db.json drive_db.json cookies.txt 2>/dev/null); then
+            config.env users_db.json github_db.json drive_db.json web.json cookies.txt 2>/dev/null); then
         ok "Settings and user data saved to $backup"
     fi
 
-    rm -f "/etc/systemd/system/${SERVICE_NAME}.service" "/etc/systemd/system/${POT_SERVICE}.service"
+    rm -f "/etc/systemd/system/${SERVICE_NAME}.service" "/etc/systemd/system/${WEB_SERVICE}.service" \
+          "/etc/systemd/system/${POT_SERVICE}.service"
     systemctl daemon-reload
     rm -rf "$INSTALL_DIR"
     rm -f "/usr/local/bin/mega-leecher"
     ok "Mega Leecher has been completely removed"
     exit 0
+}
+
+# ── Web panel ────────────────────────────────────────────────
+
+web_port() {
+    local port
+    port=$(sed -n 's/^WEB_PORT=//p' "$CONFIG" 2>/dev/null | tail -n 1 | tr -d '[:space:]"')
+    echo "${port:-9097}"
+}
+
+# Open (or close) the panel's port when ufw is active; other firewalls are left alone.
+web_firewall() {
+    local port
+    port=$(web_port)
+    command -v ufw &>/dev/null || return 0
+    ufw status 2>/dev/null | grep -q "Status: active" || return 0
+    if [[ "$1" == "open" ]]; then
+        ufw allow "${port}/tcp" > /dev/null 2>&1 && ok "Firewall (ufw): port ${port} opened"
+    else
+        ufw delete allow "${port}/tcp" > /dev/null 2>&1 || true
+    fi
+}
+
+web_enable() {
+    if [[ ! -f "/etc/systemd/system/${WEB_SERVICE}.service" ]]; then
+        fail "The web panel is not installed yet. Update first (option 9) or reinstall (option 11)."
+        return
+    fi
+    systemctl enable "$WEB_SERVICE" > /dev/null 2>&1
+    systemctl restart "$WEB_SERVICE"
+    sleep 2
+    if systemctl is-active --quiet "$WEB_SERVICE"; then
+        web_firewall open
+        ok "Web panel is on"
+        echo ""
+        (cd "$INSTALL_DIR" && "$PYTHON" web.py address)
+        echo -e "  ${DIM}The first visit asks you to choose a username and password.${RESET}"
+        echo -e "  ${DIM}On a cloud server, also open port $(web_port) in the provider's firewall.${RESET}"
+    else
+        fail "The web panel did not start. Last log lines:"
+        journalctl -u "$WEB_SERVICE" -n 20 --no-pager
+    fi
+}
+
+web_disable() {
+    systemctl disable --now "$WEB_SERVICE" > /dev/null 2>&1
+    web_firewall close
+    ok "Web panel is off (downloads and the login are kept)"
+}
+
+web_reset_login() {
+    local reply
+    note "This removes the panel's username and password. The next visit asks for new ones."
+    echo -e "  Continue? [y/N] \c"; read -r reply
+    [[ "$reply" =~ ^[Yy]$ ]] || return
+    (cd "$INSTALL_DIR" && "$PYTHON" web.py reset-password)
+}
+
+do_web_menu() {
+    local choice
+    while true; do
+        echo ""
+        echo -e "  ${BOLD}Web panel:${RESET}  $(get_web_status)"
+        echo ""
+        if systemctl is-enabled --quiet "$WEB_SERVICE" 2>/dev/null; then
+            echo -e "  ${CYAN}  1)${RESET}  Turn the web panel off"
+        else
+            echo -e "  ${CYAN}  1)${RESET}  Turn the web panel on"
+        fi
+        echo -e "  ${CYAN}  2)${RESET}  Show the panel's addresses"
+        echo -e "  ${CYAN}  3)${RESET}  Restart the web panel"
+        echo -e "  ${CYAN}  4)${RESET}  View web panel logs"
+        echo -e "  ${CYAN}  5)${RESET}  Reset the login (forgotten password)"
+        echo -e "  ${CYAN}  0)${RESET}  Back"
+        echo ""
+        echo -e "  Select option: \c"
+        read -r choice || return
+        echo ""
+        case "$choice" in
+            1)  if systemctl is-enabled --quiet "$WEB_SERVICE" 2>/dev/null; then web_disable; else web_enable; fi ;;
+            2)  (cd "$INSTALL_DIR" && "$PYTHON" web.py address) ;;
+            3)  systemctl restart "$WEB_SERVICE" && sleep 2
+                if systemctl is-active --quiet "$WEB_SERVICE"; then ok "Web panel restarted"; else fail "Web panel is not running"; fi ;;
+            4)  echo -e "${DIM}  Press Ctrl+C to return${RESET}\n"
+                trap : INT; journalctl -u "$WEB_SERVICE" -f --no-pager; trap - INT ;;
+            5)  web_reset_login ;;
+            0)  return ;;
+            *)  fail "Invalid option" ;;
+        esac
+    done
 }
 
 if [[ $EUID -ne 0 ]]; then
@@ -328,6 +453,7 @@ while true; do
         10) do_update_components ;;
         11) do_reinstall ;;
         12) do_uninstall ;;
+        13) do_web_menu ;;
         0)  echo -e "${DIM}  Exiting...${RESET}\n"; exit 0 ;;
         *)  fail "Invalid option" ;;
     esac

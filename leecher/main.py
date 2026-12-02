@@ -4,7 +4,7 @@ import os
 
 from pyrogram import idle
 
-from . import config, state
+from . import config, cookies, state
 from . import handlers  # noqa: F401  (importing registers the handlers)
 from .client import app
 from .utils import remove
@@ -36,4 +36,5 @@ def run():
     logging.getLogger("pyrogram").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     _empty_temp()
+    cookies.alert = cookies.telegram_alert
     app.run(_serve())
