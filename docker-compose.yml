@@ -17,7 +17,6 @@ services:
   web:
     image: rezargdev/mega-leecher:latest
     build: .
-    platform: linux/amd64
     command: ["/opt/venv/bin/python", "web.py"]
     restart: unless-stopped
     init: true
@@ -36,7 +35,6 @@ services:
   bot:
     profiles: ["bot"]
     image: rezargdev/mega-leecher:latest
-    platform: linux/amd64
     restart: unless-stopped
     init: true
     depends_on:

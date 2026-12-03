@@ -300,7 +300,9 @@ async def _send_raw(job, target):
 
 async def _send_archive(job, selection, target, in_dir, out_dir):
     uid = job.uid
-    await edit(job.status, t(uid, "compressing_rar"), cancel_keyboard(uid, job.id))
+    seven_zip = archive.uses_7z()
+    await edit(job.status, t(uid, "compressing_7z" if seven_zip else "compressing_rar"),
+               cancel_keyboard(uid, job.id))
     if selection.action == "multi":
         inputs = [os.path.join(in_dir, name) for name in sorted(os.listdir(in_dir), key=natural_key)]
     else:
@@ -310,11 +312,13 @@ async def _send_archive(job, selection, target, in_dir, out_dir):
     else:
         volume = archive.SAFE_VOLUME_MB if archive.needs_volumes(inputs) else None
 
-    parts = await archive.rar(inputs, out_dir, volume, selection.password, job.cancel)
+    parts = await archive.pack(inputs, out_dir, volume, selection.password, job.cancel)
     total = len(parts)
     for i, path in enumerate(parts, 1):
         label = t(uid, "sending_part", i=i, total=total)
         caption = label if total > 1 else t(uid, "final_file")
+        if seven_zip and i == 1:
+            caption += "\n\n" + t(uid, "seven_zip_note")
         await media.send(job, path, caption=caption, label=label, as_document=True)
         os.unlink(path)
 

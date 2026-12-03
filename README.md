@@ -46,6 +46,8 @@ Every contribution, no matter the size, helps keep this project alive. ❤️
 - **Compress** into RAR archives with optional password protection
 - **Send raw** files without any modification (videos are sent streamable, with a thumbnail)
 - **Multi-file archives** — combine several files, links and videos into one RAR
+- On ARM machines (Apple Silicon, Raspberry Pi, ARM servers) the same features make **7z** archives
+  instead, because RAR for Linux exists only for x86-64 — see [ARM](#-arm-apple-silicon-raspberry-pi)
 
 ### ⬇️ Downloading
 - **Direct links** — any HTTP/HTTPS download link up to 2GB
@@ -88,8 +90,9 @@ Every contribution, no matter the size, helps keep this project alive. ❤️
 | RAM | 1GB minimum (2GB recommended) |
 | Root access | Required |
 
-With [Docker](#-docker) the only requirement is a 64-bit x86 (amd64) machine with Docker installed —
-a Linux server, or a Windows / macOS computer with Docker Desktop. Everything else comes inside the image.
+With [Docker](#-docker) the only requirement is a 64-bit machine — x86 (amd64) or ARM (arm64) — with
+Docker installed: a Linux server, a Raspberry Pi 4/5, or a Windows / macOS computer (Intel or Apple Silicon)
+with Docker Desktop. Everything else comes inside the image.
 
 ---
 
@@ -99,7 +102,7 @@ There are two ways to run Mega Leecher:
 
 | | Best for |
 |---|---|
-| **[Docker](#-docker)** (recommended) | Any amd64 machine, including a home computer. Starts the **web panel** by default; the Telegram bot is one setting away |
+| **[Docker](#-docker)** (recommended) | Any amd64 or arm64 machine, including a home computer or a Mac with Apple Silicon. Starts the **web panel** by default; the Telegram bot is one setting away |
 | **Installer script** (below) | Ubuntu / Debian servers where you want classic systemd services and the `mega-leecher` menu. Starts the **Telegram bot** by default; the web panel is one menu option away |
 
 ```bash
@@ -139,8 +142,9 @@ bash Mega-leecher/setup.sh
 ## 🐳 Docker
 
 A ready-made image is published on Docker Hub:
-**[rezargdev/mega-leecher](https://hub.docker.com/r/rezargdev/mega-leecher)** (linux/amd64).
-It contains Python, yt-dlp, Deno, ffmpeg, RAR and libtorrent, so the server only needs Docker:
+**[rezargdev/mega-leecher](https://hub.docker.com/r/rezargdev/mega-leecher)** for `linux/amd64` and `linux/arm64`
+— Docker picks the right one by itself. It contains Python, yt-dlp, Deno, ffmpeg, RAR (7-Zip on ARM) and
+libtorrent, so the machine only needs Docker:
 
 ```bash
 curl -fsSL https://get.docker.com | sh
@@ -227,7 +231,7 @@ The `mega-leecher` menu is not part of the image — the commands above replace 
 | Tag | Meaning |
 |-----|---------|
 | `latest` | The newest build of the `main` branch |
-| `3.0.0`, `3.0`, … | Released versions. Pin one in `docker-compose.yml` (e.g. `image: rezargdev/mega-leecher:3.0`) to update only when you choose to |
+| `3.1.0`, `3.1`, … | Released versions. Pin one in `docker-compose.yml` (e.g. `image: rezargdev/mega-leecher:3.1`) to update only when you choose to |
 | `sha-xxxxxxx` | The exact commit an image was built from |
 
 ### Building the image yourself
@@ -252,14 +256,18 @@ The image on Docker Hub is built and pushed by GitHub Actions
 | Version tag `v1.2.3` | `1.2.3`, `1.2`, `sha-<commit>` |
 | **Run workflow** in the Actions tab | Same as a push to `main` |
 
+Every build makes two images, each on a machine of its own kind: `linux/amd64` on an x86 runner and
+`linux/arm64` on GitHub's ARM runner (free for public repositories). A last step joins them under the
+same tags, so `docker pull` picks the right one by itself. If either build fails, no tag is moved.
+
 Commits that only change Markdown files or `LICENSE` do not trigger a build. Every build starts
 without cache, so each image comes with the newest yt-dlp and Ubuntu security updates.
 
 Publishing a release:
 
 ```bash
-git tag v3.0.0
-git push origin v3.0.0
+git tag v3.1.0
+git push origin v3.1.0
 ```
 
 ### Using the workflow in a fork
@@ -582,14 +590,34 @@ With Docker they live in `data/` instead (the `MEGA_LEECHER_DATA` directory insi
 
 ---
 
+## 🔩 ARM (Apple Silicon, Raspberry Pi)
+
+Mega Leecher runs natively on 64-bit ARM, both with Docker and with the installer script
+(Ubuntu / Debian for arm64). Everything works the same, with one difference in the Telegram bot:
+
+| | x86-64 (amd64) | ARM (arm64) |
+|---|---|---|
+| Web panel | ✅ | ✅ identical |
+| Bot: send raw, GitHub, Google Drive, downloads | ✅ | ✅ identical |
+| Bot: single archive, multi-file archive, split, password | RAR (`.rar`, `.part1.rar` …) | 7z (`.7z`, `.7z.001` …) |
+
+RAR for Linux is published only for x86-64, so on ARM the archive buttons make 7z archives with the
+same options (stored, optional password that also hides the file names, parts of any size). The bot
+says so in the caption of the file. 7-Zip, WinRAR, The Unarchiver (macOS) and most phone apps open them;
+for a split archive, open the first part (`.001`).
+
+A 32-bit ARM system (`armv7`, an old Raspberry Pi OS) is not supported — use the 64-bit OS.
+
+---
+
 ## 🛠️ Manual Installation (Advanced)
 
 If you prefer to install manually without the setup script:
 
 ```bash
-# 1. Install system packages
-apt update && apt install -y python3 python3-pip python3-venv python3-libtorrent \
-    git ffmpeg rar unrar unzip zip p7zip-full
+# 1. Install system packages (on ARM leave out rar and unrar: 7-Zip from p7zip-full is used instead)
+apt update && apt install -y python3 python3-pip python3-venv python3-dev python3-libtorrent \
+    build-essential git ffmpeg rar unrar unzip zip p7zip-full
 
 # 2. Get the code
 git clone https://github.com/rezarg-dev/Mega-leecher.git /opt/mega-leecher

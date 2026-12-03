@@ -6,9 +6,14 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     MEGA_LEECHER_DATA=/data
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# RAR for Linux exists only for x86-64; on ARM the bot makes 7z archives instead.
+RUN case "$(dpkg --print-architecture)" in \
+        amd64) archiver=rar ;; \
+        *)     archiver=7zip ;; \
+    esac \
+    && apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-venv python3-libtorrent \
-        ffmpeg git rar zip ca-certificates \
+        ffmpeg git zip ca-certificates "$archiver" \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=denoland/deno:bin /deno /usr/local/bin/deno

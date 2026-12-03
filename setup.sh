@@ -115,12 +115,21 @@ install_system_packages() {
     info "Updating package lists..."
     quiet apt-get update
 
+    # RAR for Linux exists only for x86-64; on ARM the bot makes 7z archives instead.
+    local archivers=(rar unrar) archiver=rar
+    if [[ "$(dpkg --print-architecture)" != "amd64" ]]; then
+        archivers=()
+        archiver=7z
+        info "$(dpkg --print-architecture) processor: archives will be made with 7-Zip (RAR is x86-64 only)"
+    fi
+
     info "Installing required packages..."
+    # gcc and python3-dev: tgcrypto (Telegram's fast encryption) is compiled during the install.
     quiet apt-get install -y \
-        python3 python3-pip python3-venv python3-libtorrent \
-        git curl ffmpeg rar unrar unzip zip p7zip-full
+        python3 python3-pip python3-venv python3-dev python3-libtorrent build-essential \
+        git curl ffmpeg unzip zip p7zip-full "${archivers[@]}"
     local tool
-    for tool in python3 git curl ffmpeg ffprobe rar zip; do
+    for tool in python3 git curl ffmpeg ffprobe "$archiver" zip; do
         command -v "$tool" &>/dev/null || error "'$tool' is still missing after installation. See $LOG_FILE"
     done
     success "System packages installed"

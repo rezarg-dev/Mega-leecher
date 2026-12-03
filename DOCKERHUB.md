@@ -9,7 +9,7 @@ or side by side:
   drop a `.torrent` file, pick a quality, and save the finished file from your browser.
   No Telegram account needed.
 - **🤖 Telegram bot** (optional) — send it links, torrents, YouTube videos or any Telegram file and get
-  the result back in Telegram: as is, packed into a RAR (with a password), split into parts, or
+  the result back in Telegram: as is, packed into a RAR (7z on ARM) with a password, split into parts, or
   uploaded to your own GitHub or Google Drive storage. Subscriptions are managed from inside Telegram.
 
 Both speak **Persian and English**.
@@ -26,7 +26,7 @@ Source code, issues and full documentation: **https://github.com/rezarg-dev/Mega
 |---|---|
 | 🌐 **Web panel** | YouTube 360p – 4K or MP3 with sizes shown up front, magnet links and `.torrent` files with file selection, live progress, cancel, a file manager (download, play in the browser, folders as ZIP, delete), size limit, dark & light theme, works on phones |
 | ⬇️ **Bot downloads** | Direct HTTP/HTTPS links, torrents, YouTube (360p – 4K, MP3), Instagram posts and reels, Telegram files |
-| 📦 **Bot processing** | Send unchanged, pack into one RAR, split into RAR parts from 19 to 900 MB, combine several files, password-protect archives |
+| 📦 **Bot processing** | Send unchanged, pack into one RAR, split into RAR parts from 19 to 900 MB, combine several files, password-protect archives (7z instead of RAR on ARM, see below) |
 | ☁️ **Bot sharing** | Upload to the user's own GitHub (up to 15 GB free) or Google Drive and get direct links |
 | 🔐 **Control** | Panel: its own login. Bot: subscriptions with expiry dates, a YouTube tier, daily quotas, an admin panel in Telegram |
 
@@ -34,14 +34,17 @@ Source code, issues and full documentation: **https://github.com/rezarg-dev/Mega
 
 ## Before you start
 
-You need a 64-bit **x86 (amd64)** machine with **Docker**:
+You need a 64-bit machine — **x86 (amd64) or ARM (arm64)** — with **Docker**:
 
 - **Windows or macOS**: install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it
 - **Linux** (Ubuntu, Debian, …): `curl -fsSL https://get.docker.com | sh`
 
-ARM-only devices such as a Raspberry Pi are not supported. Apple Silicon Macs run the image through
-Docker Desktop's x86 emulation (slower, but it works). Have at least 1 GB of RAM and enough free disk
-space for what you want to download.
+The image is published for both architectures and Docker picks the right one by itself, so it runs
+natively on Intel/AMD computers, Macs with Apple Silicon, a Raspberry Pi 4/5 with a 64-bit OS and ARM
+servers. Have at least 1 GB of RAM and enough free disk space for what you want to download.
+
+**ARM and RAR:** RAR for Linux exists only for x86-64, so on ARM the bot's archive buttons make **7z**
+archives instead (same options: password, parts of any size). The web panel works identically on both.
 
 ---
 
@@ -62,7 +65,6 @@ services:
 
   web:
     image: rezargdev/mega-leecher:latest
-    platform: linux/amd64
     command: ["/opt/venv/bin/python", "web.py"]
     restart: unless-stopped
     init: true
@@ -81,7 +83,6 @@ services:
   bot:
     profiles: ["bot"]
     image: rezargdev/mega-leecher:latest
-    platform: linux/amd64
     restart: unless-stopped
     init: true
     depends_on:
@@ -229,10 +230,10 @@ To turn the automatic update off, add `YTDLP_AUTO_UPDATE=0` to `.env`.
 | Tag | What it is |
 |---|---|
 | `latest` | Built from every change to the main branch — the newest version |
-| `3.0.0`, `3.0`, ... | Released versions. Use one in `docker-compose.yml` if you want to update only when you decide to |
+| `3.1.0`, `3.1`, ... | Released versions. Use one in `docker-compose.yml` if you want to update only when you decide to |
 | `sha-xxxxxxx` | The exact commit an image was built from |
 
-To stay on a release, change both `image:` lines, for example `image: rezargdev/mega-leecher:3.0`.
+To stay on a release, change both `image:` lines, for example `image: rezargdev/mega-leecher:3.1`.
 
 ---
 
@@ -302,7 +303,8 @@ Add `downloads` to the command to keep the downloaded files too. On the new mach
 | The bot does not answer | Check that `.env` contains `COMPOSE_PROFILES=bot`, then `docker compose logs --tail 50 bot`. A missing setting is reported there by name |
 | `Requested format is not available`, `Sign in to confirm you're not a bot` | Restart, then upload fresh cookies (see *Keeping YouTube working*) |
 | YouTube shows no 4K or no sizes | `docker compose ps` should list `pot-provider` as running |
-| `no matching manifest for linux/arm64` | The machine has an ARM processor without x86 emulation; the image only supports amd64 |
+| `no matching manifest for linux/arm64` or `HTTP 404` on a Mac | You are using an image from before version 3.1: run `docker compose pull`. An old `docker-compose.yml` with `platform: linux/amd64` still works, but slower — remove those lines |
+| `exec format error` | A 32-bit ARM system; use a 64-bit OS (e.g. Raspberry Pi OS 64-bit) |
 | Running out of disk space | Delete finished downloads in the panel's **Files** page. In the bot, the admin can tap **🧹 Clean Bot** |
 
 Still stuck? Open an issue on [GitHub](https://github.com/rezarg-dev/Mega-leecher/issues) and include
